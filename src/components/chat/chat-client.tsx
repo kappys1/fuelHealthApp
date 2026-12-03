@@ -377,7 +377,7 @@ export function ChatClient({
       candidateTurnId: createChatTurnId(),
     });
     const { turnId } = sendPlan;
-    const visibleMessage = persistedChatUserText(message, sendPlan.image != null);
+    const visibleMessage = persistedChatUserText(message, sendPlan.image != null ? 1 : 0);
     if (sendPlan.appendUserMessage) {
       setMessages((current) => [
         ...current,

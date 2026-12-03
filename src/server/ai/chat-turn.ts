@@ -1,6 +1,7 @@
 import type { ModelMessage } from "ai";
 import { z } from "zod";
 import {
+  CHAT_MAX_IMAGES,
   type ChatImagePayload,
   chatImageTurnText,
 } from "@/lib/chat-turn";
@@ -59,24 +60,65 @@ export const chatImageSchema = z
   })
   .strict();
 
+/**
+ * F28 · tope TOTAL de base64 de las fotos de un turno. Vercel corta los cuerpos a
+ * 4,5 MB; 4.000.000 caracteres deja margen para la pregunta y el JSON. La
+ * compresión en cliente (1024 px, JPEG 0.8) deja cada foto en unos cientos de KB.
+ */
+export const CHAT_IMAGES_MAX_TOTAL_CHARS = 4_000_000;
+
 export const chatRequestSchema = z
   .object({
     threadId: z.number().int().positive().nullable().optional(),
     message: z.string().max(CHAT_MAX_CHARS),
+    images: z
+      .array(chatImageSchema)
+      .min(1, "Adjunta al menos una foto.")
+      .max(CHAT_MAX_IMAGES, `Máximo ${CHAT_MAX_IMAGES} fotos por mensaje.`)
+      .optional(),
+    // F05 · una sola foto. Se sigue aceptando para clientes PWA en caché (F28).
     image: chatImageSchema.optional(),
     turnId: z.uuid().optional(),
     // Compatibilidad con clientes anteriores. La deduplicación real usa turnId.
     retry: z.boolean().optional().default(false),
   })
   .superRefine((value, ctx) => {
-    if (!value.image && value.message.trim().length === 0) {
+    if (value.image && value.images) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["images"],
+        message: "Envía las fotos en «images», no en «image» a la vez.",
+      });
+      return;
+    }
+    if (value.images) {
+      const total = value.images.reduce((sum, img) => sum + img.base64.length, 0);
+      if (total > CHAT_IMAGES_MAX_TOTAL_CHARS) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["images"],
+          message:
+            "Las fotos superan el tamaño total permitido (4 MB). Quita alguna e inténtalo de nuevo.",
+        });
+      }
+    }
+    if (!value.image && !value.images && value.message.trim().length === 0) {
       ctx.addIssue({
         code: "custom",
         path: ["message"],
         message: "Escribe una pregunta o adjunta una foto.",
       });
     }
-  });
+  })
+  .transform(({ image, images, ...rest }) => ({
+    ...rest,
+    images: images ?? (image ? [image] : []),
+  }));
+
+/** Mensaje visible del primer problema de validación (AC 9 de F28: nunca «Datos inválidos» mudo). */
+export function chatRequestErrorMessage(error: z.ZodError): string {
+  return error.issues[0]?.message ?? "Datos inválidos.";
+}
 
 export interface ChatHistoryMessage {
   role: "user" | "assistant";
@@ -133,24 +175,25 @@ export function findPendingDuplicate(
 export function buildChatModelMessages(
   messages: ChatHistoryMessage[],
   currentTurnId: string,
-  image: ChatImagePayload | undefined,
+  images: readonly ChatImagePayload[],
   question: string,
 ): ModelMessage[] {
   return messages.map((message): ModelMessage => {
     if (
-      image &&
+      images.length > 0 &&
       message.role === "user" &&
       message.turnId === currentTurnId
     ) {
+      // F28: las N fotos van en orden, seguidas de la instrucción del turno.
       return {
         role: "user",
         content: [
-          {
-            type: "file",
+          ...images.map((image) => ({
+            type: "file" as const,
             mediaType: image.mediaType,
             data: image.base64,
-          },
-          { type: "text", text: chatImageTurnText(question) },
+          })),
+          { type: "text", text: chatImageTurnText(question, images.length) },
         ],
       };
     }

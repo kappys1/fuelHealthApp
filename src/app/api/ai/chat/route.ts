@@ -1,5 +1,5 @@
 import { type ModelMessage, streamText } from "ai";
-import { badRequest, ensureAuth, parseBody, serverError } from "@/lib/api";
+import { badRequest, ensureAuth, serverError } from "@/lib/api";
 import { persistedChatUserText } from "@/lib/chat-turn";
 import { dayKey, shiftDayKey } from "@/lib/dates";
 import { lesionesVigentes } from "@/lib/profile";
@@ -11,6 +11,7 @@ import { computeTrajectory } from "@/server/analytics/trajectory";
 import { getAthleteContexts } from "@/server/ai/athlete";
 import {
   buildChatModelMessages,
+  chatRequestErrorMessage,
   chatRequestSchema,
 } from "@/server/ai/chat-turn";
 import {
@@ -80,20 +81,30 @@ export async function POST(request: Request) {
   const unauth = await ensureAuth();
   if (unauth) return unauth;
 
-  const parsed = await parseBody(request, chatRequestSchema);
-  if ("error" in parsed) return parsed.error;
+  let raw: unknown;
+  try {
+    raw = await request.json();
+  } catch {
+    return badRequest("Cuerpo JSON inválido.");
+  }
+  const result = chatRequestSchema.safeParse(raw);
+  // F28 AC 9: el motivo (más de 4 fotos, tope total, MIME…) llega visible al cliente.
+  if (!result.success) return badRequest(chatRequestErrorMessage(result.error));
+  const parsed = { data: result.data };
   const { message } = parsed.data;
   const turnId = parsed.data.turnId ?? crypto.randomUUID();
-  const persistedMessage = persistedChatUserText(message, parsed.data.image != null);
+  const persistedMessage = persistedChatUserText(
+    message,
+    parsed.data.images.length,
+  );
 
-  // F05 Fase 2: MIME/base64/8 MB ya quedaron validados por Zod. La normalización
-  // (incluido HEIC→JPEG) también ocurre ANTES de crear hilo o persistir mensaje:
-  // un archivo inválido nunca deja un turno huérfano.
-  let image: Awaited<ReturnType<typeof normalizeImage>> | undefined;
+  // F05 Fase 2 / F28: MIME/base64/topes ya quedaron validados por Zod. La
+  // normalización (incluido HEIC→JPEG) de TODAS las fotos ocurre ANTES de crear
+  // hilo o persistir mensaje: un archivo inválido nunca deja un turno huérfano.
+  // Las imágenes viven solo en memoria de esta petición (nunca BD/Blob/logs).
+  let images: Awaited<ReturnType<typeof normalizeImage>>[];
   try {
-    image = parsed.data.image
-      ? await normalizeImage(parsed.data.image)
-      : undefined;
+    images = await Promise.all(parsed.data.images.map(normalizeImage));
   } catch (err) {
     return badRequest(err instanceof Error ? err.message : "Imagen inválida.");
   }
@@ -335,7 +346,7 @@ export async function POST(request: Request) {
     modelMessages = buildChatModelMessages(
       [...unsummarized, ...windowMsgs],
       turnId,
-      image,
+      images,
       message,
     );
   } catch (err) {
@@ -405,7 +416,7 @@ export async function POST(request: Request) {
         // logueamos el objeto ni su mensaje para que el base64 nunca llegue a logs.
         console.error(
           "[chat] stream incompleto:",
-          image
+          images.length > 0
             ? error instanceof Error
               ? error.name
               : "Error de IA"
