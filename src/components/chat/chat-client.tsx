@@ -29,10 +29,12 @@ import { toast } from "sonner";
 import {
   createChatTurnId,
   planChatSend,
+  planPhotoSelection,
 } from "@/components/chat/chat-send";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Markdown } from "@/components/ui/markdown";
 import {
+  CHAT_MAX_IMAGES,
   type ChatImagePayload,
   persistedChatUserText,
 } from "@/lib/chat-turn";
@@ -100,10 +102,12 @@ interface SendErrorState {
   message: string;
   retryText: string;
   turnId: string;
-  image: ChatImagePayload | null;
+  images: ChatImagePayload[];
 }
 
 interface ChatAttachment {
+  /** Identidad local para quitar ESTA foto sin tocar las demás (F28). */
+  id: string;
   image: ChatImagePayload;
   previewUrl: string;
   name: string;
@@ -147,7 +151,9 @@ export function ChatClient({
     null = cerrado.
   */
   const [adaptDraft, setAdaptDraft] = useState<string | null>(null);
-  const [attachment, setAttachment] = useState<ChatAttachment | null>(null);
+  // F28: hasta 4 fotos efímeras por turno, solo en memoria (nunca BD/Blob/export).
+  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [photoLimitHit, setPhotoLimitHit] = useState(false);
   const [processingImage, setProcessingImage] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ThreadDTO | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -243,7 +249,8 @@ export function ChatClient({
       setMessages([]);
       setStreaming(null);
       setSendError(null);
-      setAttachment(null);
+      setAttachments([]);
+      setPhotoLimitHit(false);
       setProcessingImage(false);
       setThreadLoadError(null);
       setLoadingThread(true);
@@ -288,7 +295,8 @@ export function ChatClient({
     setInput("");
     setActiveTitle(null);
     setSendError(null);
-    setAttachment(null);
+    setAttachments([]);
+    setPhotoLimitHit(false);
     setProcessingImage(false);
     setThreadLoadError(null);
   };
@@ -299,7 +307,8 @@ export function ChatClient({
     setActiveId(null);
     setActiveTitle(null);
     setSendError(null);
-    setAttachment(null);
+    setAttachments([]);
+    setPhotoLimitHit(false);
     setProcessingImage(false);
     setThreadLoadError(null);
   };
@@ -321,20 +330,32 @@ export function ChatClient({
     }
   };
 
-  const selectImage = async (file: File) => {
+  const selectImages = async (files: File[]) => {
+    if (files.length === 0) return;
+    const { accepted, overflow } = planPhotoSelection(attachments.length, files);
+    setPhotoLimitHit(overflow);
+    if (accepted.length === 0) return;
     const task = ++imageTaskRef.current;
     setProcessingImage(true);
     try {
-      const processed = await processImage(file);
-      if (imageTaskRef.current !== task) return;
-      setAttachment({
-        image: {
-          base64: processed.base64,
-          mediaType: processed.mediaType,
-        },
-        previewUrl: `data:${processed.mediaType};base64,${processed.base64}`,
-        name: file.name || "Foto",
-      });
+      // En orden de selección: el orden de las miniaturas es el de las partes file.
+      const added: ChatAttachment[] = [];
+      for (const file of accepted) {
+        const processed = await processImage(file);
+        if (imageTaskRef.current !== task) return;
+        added.push({
+          id: tmpId(),
+          image: {
+            base64: processed.base64,
+            mediaType: processed.mediaType,
+          },
+          previewUrl: `data:${processed.mediaType};base64,${processed.base64}`,
+          name: file.name || "Foto",
+        });
+      }
+      setAttachments((current) =>
+        [...current, ...added].slice(0, CHAT_MAX_IMAGES),
+      );
       // Cambiar la entrada abandona un retry previo; el siguiente envío es nuevo.
       setSendError(null);
     } catch (err) {
@@ -347,22 +368,25 @@ export function ChatClient({
     }
   };
 
-  const removeImage = () => {
-    imageTaskRef.current += 1;
-    setAttachment(null);
-    setProcessingImage(false);
-    // Quitar la foto abandona el retry exacto que dependía de esos bytes.
+  const removeImage = (id: string) => {
+    setAttachments((current) => current.filter((item) => item.id !== id));
+    setPhotoLimitHit(false);
+    // Quitar una foto abandona el retry exacto que dependía de esos bytes.
     setSendError(null);
   };
 
   const send = async (
     text: string,
     retryTurnId?: string,
-    retryImage?: ChatImagePayload | null,
+    retryImages?: readonly ChatImagePayload[],
   ) => {
     const message = text.trim();
-    const candidateImage = retryTurnId ? retryImage : attachment?.image;
-    if ((!message && !candidateImage) || sending || processingImage) return;
+    const candidateImages = retryTurnId
+      ? (retryImages ?? [])
+      : attachments.map((item) => item.image);
+    if ((!message && candidateImages.length === 0) || sending || processingImage) {
+      return;
+    }
     if (message.length > CHAT_MAX_CHARS) {
       toast.error(`Mensaje demasiado largo (máx. ${CHAT_MAX_CHARS} caracteres).`);
       return;
@@ -371,13 +395,13 @@ export function ChatClient({
     setSendError(null);
     const sendPlan = planChatSend({
       message,
-      image: candidateImage,
+      images: candidateImages,
       retryTurnId,
       failedTurn: sendError,
       candidateTurnId: createChatTurnId(),
     });
     const { turnId } = sendPlan;
-    const visibleMessage = persistedChatUserText(message, sendPlan.image != null ? 1 : 0);
+    const visibleMessage = persistedChatUserText(message, sendPlan.images.length);
     if (sendPlan.appendUserMessage) {
       setMessages((current) => [
         ...current,
@@ -395,7 +419,7 @@ export function ChatClient({
           threadId: activeId,
           message,
           turnId,
-          ...(sendPlan.image ? { image: sendPlan.image } : {}),
+          ...(sendPlan.images.length > 0 ? { images: sendPlan.images } : {}),
         }),
       });
       const headerId = res.headers.get("X-Thread-Id");
@@ -405,7 +429,9 @@ export function ChatClient({
         setActiveTitle(
           message
             ? message.split(/\s+/).slice(0, 6).join(" ")
-            : "Foto adjunta",
+            : sendPlan.images.length > 1
+              ? `${sendPlan.images.length} fotos adjuntas`
+              : "Foto adjunta",
         );
         api
           .listThreads()
@@ -440,7 +466,8 @@ export function ChatClient({
         { id: tmpId(), role: "assistant", content: acc, turnId },
       ]);
       setStreaming(null);
-      setAttachment(null);
+      setAttachments([]);
+      setPhotoLimitHit(false);
 
       api
         .listThreads()
@@ -453,7 +480,7 @@ export function ChatClient({
         message: messageText,
         retryText: message,
         turnId,
-        image: sendPlan.image,
+        images: sendPlan.images,
       });
       toast.error(messageText);
     } finally {
@@ -482,14 +509,15 @@ export function ChatClient({
             })),
           );
           setSendError(null);
-          setAttachment(null);
+          setAttachments([]);
+          setPhotoLimitHit(false);
           return;
         }
       } catch {
         // Si no se puede recuperar, el reintento normal conserva el error visible.
       }
     }
-    await send(sendError.retryText, sendError.turnId, sendError.image);
+    await send(sendError.retryText, sendError.turnId, sendError.images);
   };
 
   const activeThread =
@@ -588,8 +616,9 @@ export function ChatClient({
         online={online}
         sending={sending}
         processingImage={processingImage}
-        attachment={attachment}
-        onSelectImage={selectImage}
+        attachments={attachments}
+        photoLimitHit={photoLimitHit}
+        onSelectImages={selectImages}
         onRemoveImage={removeImage}
         onSend={send}
       />
@@ -981,7 +1010,7 @@ function MessageArea({
   );
 }
 
-/** Composer: una foto efímera opcional + textarea + envío + aviso offline. */
+/** Composer: hasta 4 fotos efímeras opcionales (F28) + textarea + envío + aviso offline. */
 function Composer({
   inputRef,
   input,
@@ -989,8 +1018,9 @@ function Composer({
   online,
   sending,
   processingImage,
-  attachment,
-  onSelectImage,
+  attachments,
+  photoLimitHit,
+  onSelectImages,
   onRemoveImage,
   onSend,
 }: {
@@ -1000,9 +1030,10 @@ function Composer({
   online: boolean;
   sending: boolean;
   processingImage: boolean;
-  attachment: ChatAttachment | null;
-  onSelectImage: (file: File) => void;
-  onRemoveImage: () => void;
+  attachments: ChatAttachment[];
+  photoLimitHit: boolean;
+  onSelectImages: (files: File[]) => void;
+  onRemoveImage: (id: string) => void;
   onSend: (text: string) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -1014,62 +1045,62 @@ function Composer({
   const openPicker = () => {
     const picker = fileRef.current;
     if (!picker || disabled) return;
-    // Permite volver a elegir exactamente el mismo archivo al usar «Cambiar».
+    // Permite volver a elegir exactamente el mismo archivo tras quitarlo.
     picker.value = "";
     picker.click();
   };
 
   return (
     <div className="border-t border-line pt-3 pb-2">
+      {/* F28: selección múltiple nativa, sin `capture` (cámara, fototeca y archivos). */}
       <input
         ref={fileRef}
         type="file"
         accept="image/*,.heic,.heif"
-        aria-label="Seleccionar una foto para el chat"
+        multiple
+        aria-label="Seleccionar fotos para el chat"
         className="sr-only"
         disabled={disabled}
         onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) onSelectImage(file);
+          const files = Array.from(event.target.files ?? []);
+          if (files.length > 0) onSelectImages(files);
         }}
       />
-      {attachment ? (
-        <div className="mb-3 flex items-center gap-3 rounded-2xl border border-line bg-surface-2/70 p-2">
-          <span className="relative size-14 shrink-0 overflow-hidden rounded-xl bg-surface">
-            <Image
-              src={attachment.previewUrl}
-              alt="Vista previa de la foto adjunta"
-              fill
-              sizes="56px"
-              className="object-cover"
-              unoptimized
-            />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[12px] font-semibold text-foreground">
-              Foto adjunta
-            </span>
-            <span className="block truncate text-[11px] text-muted-foreground">
-              {attachment.name}
-            </span>
-          </span>
-          <button
-            type="button"
-            onClick={openPicker}
-            disabled={disabled}
-            className="min-h-11 rounded-xl px-2 text-[12px] font-semibold text-primary disabled:opacity-50"
-          >
-            Cambiar
-          </button>
-          <button
-            type="button"
-            onClick={onRemoveImage}
-            disabled={disabled}
-            aria-label="Quitar foto"
-            className="app-icon-button shrink-0 border-0 bg-transparent text-muted-foreground disabled:opacity-50"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
+      {attachments.length > 0 ? (
+        <div className="mb-3 rounded-2xl border border-line bg-surface-2/70 p-2">
+          <p className="mb-2 px-1 text-[12px] font-semibold text-foreground">
+            {attachments.length === 1
+              ? "Foto adjunta"
+              : `${attachments.length} fotos adjuntas`}
+          </p>
+          <ul className="flex gap-3" aria-label="Fotos adjuntas">
+            {attachments.map((item, index) => (
+              <li key={item.id} className="relative">
+                <span className="relative block size-16 overflow-hidden rounded-xl bg-surface">
+                  <Image
+                    src={item.previewUrl}
+                    alt={`Vista previa de la foto ${index + 1}`}
+                    fill
+                    sizes="64px"
+                    className="object-cover"
+                    unoptimized
+                  />
+                </span>
+                {/* Área táctil de 44 px; el círculo visible es más pequeño. */}
+                <button
+                  type="button"
+                  onClick={() => onRemoveImage(item.id)}
+                  disabled={disabled}
+                  aria-label={`Quitar la foto ${index + 1}`}
+                  className="absolute -top-3 -right-3 flex size-11 items-center justify-center disabled:opacity-50"
+                >
+                  <span className="flex size-6 items-center justify-center rounded-full bg-foreground text-background shadow-card ring-2 ring-surface">
+                    <X className="size-3.5" aria-hidden />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
       <div className="flex items-end gap-2">
@@ -1077,7 +1108,7 @@ function Composer({
           type="button"
           onClick={openPicker}
           disabled={disabled}
-          aria-label={attachment ? "Cambiar foto adjunta" : "Adjuntar foto"}
+          aria-label={attachments.length > 0 ? "Añadir más fotos" : "Adjuntar fotos"}
           className="app-icon-button shrink-0 disabled:opacity-50"
         >
           {processingImage ? (
@@ -1095,7 +1126,9 @@ function Composer({
           rows={2}
           placeholder={
             online
-              ? attachment
+              ? attachments.length > 1
+                ? "Pregunta opcional sobre las fotos…"
+                : attachments.length === 1
                 ? "Pregunta opcional sobre la foto…"
                 : "Pregunta sobre tus datos…"
               : "Sin conexión"
@@ -1106,7 +1139,7 @@ function Composer({
         <button
           type="button"
           onClick={() => onSend(input)}
-          disabled={disabled || (!input.trim() && !attachment) || tooLong}
+          disabled={disabled || (!input.trim() && attachments.length === 0) || tooLong}
           aria-label="Enviar"
           className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground disabled:opacity-50"
         >
@@ -1129,9 +1162,14 @@ function Composer({
           {CHAT_MAX_CHARS.toLocaleString("es-ES")}
         </p>
       ) : null}
+      {photoLimitHit ? (
+        <p className="mt-1.5 text-[12px] font-medium text-destructive" role="alert">
+          Máximo {CHAT_MAX_IMAGES} fotos: se han quedado las primeras.
+        </p>
+      ) : null}
       {processingImage ? (
         <p className="mt-1.5 text-[12px] text-muted-foreground">
-          Procesando la foto…
+          Procesando las fotos…
         </p>
       ) : null}
       {!online ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createChatTurnId, planChatSend } from "./chat-send";
+import { createChatTurnId, planChatSend, planPhotoSelection } from "./chat-send";
 
 describe("createChatTurnId · compatibilidad móvil", () => {
   it("conserva randomUUID cuando el navegador lo expone", () => {
@@ -51,7 +51,7 @@ describe("planChatSend · regresión export 21-jul", () => {
     ).toEqual({
       turnId: "f05ccbb7-0de2-47b5-bbe9-169d17487633",
       appendUserMessage: false,
-      image: null,
+      images: [],
     });
   });
 
@@ -65,7 +65,7 @@ describe("planChatSend · regresión export 21-jul", () => {
     ).toEqual({
       turnId: "nuevo-turno",
       appendUserMessage: true,
-      image: null,
+      images: [],
     });
   });
 
@@ -77,14 +77,14 @@ describe("planChatSend · regresión export 21-jul", () => {
         failedTurn: {
           retryText: "",
           turnId: "turno-foto",
-          image,
+          images: [image],
         },
         candidateTurnId: "turno-nuevo",
       }),
     ).toEqual({
       turnId: "turno-foto",
       appendUserMessage: false,
-      image,
+      images: [image],
     });
   });
 
@@ -92,14 +92,48 @@ describe("planChatSend · regresión export 21-jul", () => {
     expect(
       planChatSend({
         message: "Lee la etiqueta",
-        image,
+        images: [image],
         failedTurn: null,
         candidateTurnId: "turno-nuevo",
       }),
     ).toEqual({
       turnId: "turno-nuevo",
       appendUserMessage: true,
-      image,
+      images: [image],
     });
+  });
+});
+
+describe("F28 · varias fotos", () => {
+  const plato = { base64: "cGxhdG8=", mediaType: "image/jpeg" };
+  const menu = { base64: "bWVudQ==", mediaType: "image/jpeg" };
+
+  it("el reintento tras un error conserva TODAS las fotos y el mismo turnId (AC 8)", () => {
+    expect(
+      planChatSend({
+        message: "¿Cuál es?",
+        images: [],
+        retryTurnId: "turno-fotos",
+        failedTurn: { retryText: "¿Cuál es?", turnId: "turno-fotos", images: [plato, menu] },
+        candidateTurnId: "turno-nuevo",
+      }),
+    ).toEqual({ turnId: "turno-fotos", appendUserMessage: false, images: [plato, menu] });
+  });
+
+  it("selecciona hasta completar 4 y avisa del resto, quedándose con las primeras (AC 1)", () => {
+    expect(planPhotoSelection(0, ["a", "b", "c", "d", "e"])).toEqual({
+      accepted: ["a", "b", "c", "d"],
+      overflow: true,
+    });
+    expect(planPhotoSelection(2, ["c", "d"])).toEqual({
+      accepted: ["c", "d"],
+      overflow: false,
+    });
+    expect(planPhotoSelection(3, ["d", "e"])).toEqual({
+      accepted: ["d"],
+      overflow: true,
+    });
+    expect(planPhotoSelection(4, ["e"])).toEqual({ accepted: [], overflow: true });
+    expect(planPhotoSelection(1, [])).toEqual({ accepted: [], overflow: false });
   });
 });
