@@ -91,6 +91,8 @@ Detalle largo en `docs/CHANGELOG-v1.md`. Resumen por fases:
 
 ### B3 · Ideas nuevas de Alex (sin especificar aún — pendientes de refinar)
 
+- ✅ **Varias fotos en el Chat — F28 IMPLEMENTADA (2026-12-04)** (excepción a la congelación, DECISIONS #106 y #107), spec [`docs/specs/features/28-varias-fotos-en-el-chat.md`](./specs/features/28-varias-fotos-en-el-chat.md). Hasta 4 fotos por turno; plato + menú con macros → lee en vez de estimar. AC 6, 7, 9 y 10 con evidencia automática; **🖐 pendientes de Alex en móvil: AC 1, 2, 3 (plato + menú del trabajo), 4, 5 y 8**.
+
 > Espacio para que Alex vaya añadiendo. Candidatas mencionadas hasta ahora:
 
 - ✅ **Importar una dieta reaprovechando correcciones conocidas — F27 IMPLEMENTADA Y

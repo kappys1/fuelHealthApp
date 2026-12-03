@@ -506,6 +506,18 @@ Principio 9 («la IA habla con el atleta de hoy»): nada personal a fuego en pro
   volver a bajar la cantidad no acumula redondeos. Las opciones con variantes no cambian.
 - Sin migración, prompt ni reescritura de opciones o entradas ya guardadas.
 
+### v1.25 · Varias fotos en el Chat (F28, excepción a la congelación)
+
+- El Chat admite hasta 4 fotos por turno (selección múltiple nativa o una a una), cada una con
+  su ✕; al pasar de 4, aviso inline y se quedan las primeras. Persiste «📷 N fotos adjuntas»;
+  las imágenes siguen efímeras (ni BD, ni Blob, ni export, ni logs).
+- Con varias fotos, la instrucción del turno añade la regla de cruce plato + menú/etiqueta:
+  usa los valores **leídos** y declara la correspondencia; solo estima lo que no venga
+  declarado. Con una foto la instrucción es byte a byte la de #74. `chatSystemPrompt` intacto.
+- Servidor: `images[]` 1–4 con tope total de 4 MB (bajo el límite de Vercel), `image` suelto
+  aceptado para la PWA en caché y error de validación visible. 710 tests + e2e del selector
+  (IA mockeada) + build verdes. AC 🖐 1–5 y 8 pendientes de Alex en móvil.
+
 ---
 
 ## 2. Decisiones clave por tema (resumen de `DECISIONS.md`)
