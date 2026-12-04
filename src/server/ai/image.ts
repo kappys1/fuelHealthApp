@@ -38,3 +38,25 @@ export async function normalizeImage(img: AiImage): Promise<AiImage> {
     .toBuffer();
   return { base64: jpeg.toString("base64"), mediaType: "image/jpeg" };
 }
+
+/**
+ * Variante para imágenes que SOLO van al modelo (Chat, F28). Las HEIC con códec
+ * HEVC (las del iPhone) no las decodifica el sharp prebuilt (solo trae AV1/AVIF):
+ * llegan así cuando el navegador no pudo convertirlas en cliente (Chrome de
+ * escritorio). Gemini acepta `image/heic`/`image/heif` nativas, así que si la
+ * conversión falla se pasa el original en vez de rechazar el turno. No usar para
+ * almacenar (Blob espera JPEG/PNG): ahí sigue `normalizeImage`.
+ */
+export async function normalizeImageForModel(img: AiImage): Promise<AiImage> {
+  try {
+    return await normalizeImage(img);
+  } catch (err) {
+    if (isHeic(img.mediaType) && base64Bytes(img.base64) <= MAX_BYTES) {
+      const mediaType = img.mediaType.toLowerCase().includes("heif")
+        ? "image/heif"
+        : "image/heic";
+      return { base64: img.base64, mediaType };
+    }
+    throw err;
+  }
+}

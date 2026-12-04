@@ -30,7 +30,7 @@ import {
   trendAndAdherence,
 } from "@/server/ai/context";
 import { aiErrorResponse } from "@/server/ai/errors";
-import { normalizeImage } from "@/server/ai/image";
+import { normalizeImageForModel } from "@/server/ai/image";
 import {
   persistedTextStreamResponse,
   verifiedTextDeltas,
@@ -102,9 +102,9 @@ export async function POST(request: Request) {
   // normalización (incluido HEIC→JPEG) de TODAS las fotos ocurre ANTES de crear
   // hilo o persistir mensaje: un archivo inválido nunca deja un turno huérfano.
   // Las imágenes viven solo en memoria de esta petición (nunca BD/Blob/logs).
-  let images: Awaited<ReturnType<typeof normalizeImage>>[];
+  let images: Awaited<ReturnType<typeof normalizeImageForModel>>[];
   try {
-    images = await Promise.all(parsed.data.images.map(normalizeImage));
+    images = await Promise.all(parsed.data.images.map(normalizeImageForModel));
   } catch (err) {
     return badRequest(err instanceof Error ? err.message : "Imagen inválida.");
   }

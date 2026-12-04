@@ -13,6 +13,7 @@ import {
   MessageCircle,
   MessageSquarePlus,
   Package,
+  ImageIcon,
   Paperclip,
   Send,
   Sparkles,
@@ -109,7 +110,8 @@ interface ChatAttachment {
   /** Identidad local para quitar ESTA foto sin tocar las demás (F28). */
   id: string;
   image: ChatImagePayload;
-  previewUrl: string;
+  /** null = el navegador no puede pintarla (HEIC en Chrome de escritorio). */
+  previewUrl: string | null;
   name: string;
 }
 
@@ -349,7 +351,11 @@ export function ChatClient({
             base64: processed.base64,
             mediaType: processed.mediaType,
           },
-          previewUrl: `data:${processed.mediaType};base64,${processed.base64}`,
+          // Una HEIC sin convertir no se puede pintar en <img> (Chrome de escritorio):
+          // marcador en vez de imagen rota. El servidor la manda a Gemini tal cual.
+          previewUrl: processed.isHeic
+            ? null
+            : `data:${processed.mediaType};base64,${processed.base64}`,
           name: file.name || "Foto",
         });
       }
@@ -1077,14 +1083,25 @@ function Composer({
             {attachments.map((item, index) => (
               <li key={item.id} className="relative">
                 <span className="relative block size-16 overflow-hidden rounded-xl bg-surface">
-                  <Image
-                    src={item.previewUrl}
-                    alt={`Vista previa de la foto ${index + 1}`}
-                    fill
-                    sizes="64px"
-                    className="object-cover"
-                    unoptimized
-                  />
+                  {item.previewUrl ? (
+                    <Image
+                      src={item.previewUrl}
+                      alt={`Vista previa de la foto ${index + 1}`}
+                      fill
+                      sizes="64px"
+                      className="object-cover"
+                      unoptimized
+                    />
+                  ) : (
+                    <span
+                      role="img"
+                      aria-label={`Foto ${index + 1} (HEIC, sin vista previa)`}
+                      className="flex size-full flex-col items-center justify-center gap-0.5 text-muted-foreground"
+                    >
+                      <ImageIcon className="size-5" aria-hidden />
+                      <span className="text-[10px] font-semibold">HEIC</span>
+                    </span>
+                  )}
                 </span>
                 {/* Área táctil de 44 px; el círculo visible es más pequeño. */}
                 <button
