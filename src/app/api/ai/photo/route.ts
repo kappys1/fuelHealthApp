@@ -1,35 +1,42 @@
-import { z } from "zod";
-import { ensureAuth, badRequest, parseBody, serverError } from "@/lib/api";
+import { ensureAuth, badRequest, serverError } from "@/lib/api";
 import { retry } from "@/lib/retry";
-import { dateZ, mealZ } from "@/lib/schemas";
 import { getAthleteContexts } from "@/server/ai/athlete";
 import { runStructured } from "@/server/ai/client";
 import { aiErrorResponse } from "@/server/ai/errors";
-import { normalizeImage } from "@/server/ai/image";
+import { normalizeImage, normalizeImageForModel } from "@/server/ai/image";
+import {
+  photoRequestErrorMessage,
+  photoRequestSchema,
+} from "@/server/ai/photo-request";
 import { photoPrompt, planOptionsList } from "@/server/ai/prompts";
 import { photoResultZ } from "@/server/ai/schemas";
 import { getPlanContext } from "@/server/db/queries/plan";
-
-const bodyZ = z.object({
-  imageBase64: z.string().min(1),
-  mediaType: z.string().min(1).max(80),
-  meal: mealZ,
-  note: z.string().max(600).nullable().optional(),
-  date: dateZ,
-});
 
 // F-IA-1 · Análisis de foto de comida (capa "Foto" del sheet).
 export async function POST(request: Request) {
   const unauth = await ensureAuth();
   if (unauth) return unauth;
 
-  const parsed = await parseBody(request, bodyZ);
-  if ("error" in parsed) return parsed.error;
+  let raw: unknown;
+  try {
+    raw = await request.json();
+  } catch {
+    return badRequest("Cuerpo JSON inválido.");
+  }
+  const parsed = photoRequestSchema.safeParse(raw);
+  if (!parsed.success) return badRequest(photoRequestErrorMessage(parsed.error));
   const { imageBase64, mediaType, meal, note, date } = parsed.data;
 
+  // F29: el menú del comedor (opcional) solo va al modelo y vive en memoria de esta
+  // petición: nunca se sube a Blob ni se persiste. HEIC sin convertir pasa tal cual
+  // a Gemini (#108).
   let image;
+  let menu;
   try {
     image = await normalizeImage({ base64: imageBase64, mediaType });
+    menu = parsed.data.menu
+      ? await normalizeImageForModel(parsed.data.menu)
+      : undefined;
   } catch (err) {
     return badRequest(err instanceof Error ? err.message : "Imagen inválida.");
   }
@@ -60,8 +67,10 @@ export async function POST(request: Request) {
         protObjetivo: plan?.targets.prot ?? null,
         listaOpciones: planOptionsList(plan?.optionsByMeal[meal] ?? []),
         note,
+        hasMenu: menu != null,
       }),
-      images: [image],
+      // Orden fijo: plato y después menú (el prompt los nombra así).
+      images: menu ? [image, menu] : [image],
       schema: photoResultZ,
       // En Gemini 3 los tokens de "thinking" salen de maxOutputTokens; con visión
       // en thinkingLevel:"medium" (04-IA/DECISIONS #48), 1500 se agotaban pensando

@@ -2256,3 +2256,54 @@ describe("F21 · chatSystemPrompt · bloque de adaptación (bajo intención)", (
     expect(p).not.toContain("puedes preguntarle UNA vez");
   });
 });
+
+// ── F29 · foto de Hoy con el menú del comedor (DECISIONS #109) ──
+describe("F29 · photoPrompt con menú", () => {
+  const withPlan = {
+    contexto: "CTX.",
+    meal: "comida" as const,
+    kcalObjetivo: 2000,
+    protObjetivo: 170,
+    listaOpciones: "Pollo, arroz",
+    note: "el pan es integral",
+  };
+  const noPlan = {
+    contexto: "CTX.",
+    meal: "cena" as const,
+    kcalObjetivo: null,
+    protObjetivo: null,
+    listaOpciones: "",
+  };
+  // Salida previa a F29, congelada: sin menú no cambia ni un byte (AC 5).
+  const FROZEN_WITH_PLAN = "CTX. Eres un nutricionista deportivo. Analiza la foto de esta comida (\"Comida\") de un plan de 2000 kcal y 170 g de proteína diarios. Opciones pautadas para esta comida: Pollo, arroz. Identifica CADA alimento por separado, estima su ración en gramos y sus macros. Pero si la imagen es una ETIQUETA o tabla de información nutricional de un producto envasado (con valores de energía y macros impresos «por 100 g» y/o «por ración»), LÉELA en vez de estimar: devuelve \"es_etiqueta\": true; en \"items\" UN item con la ración que indique la etiqueta (nombre del producto, \"gramos\" = la ración en g —o 100 si la etiqueta no da ración— y kcal/macros de ESA ración tal como figuran); y en \"producto\" los valores POR 100 g de la etiqueta (\"base_g\": 100 y kcal/macros por 100 g), leídos tal cual, sin estimar. En cualquier otro caso (comida real en un plato, en la mano, en un envase abierto, etc.) devuelve \"es_etiqueta\": false, \"producto\": null y analízala con normalidad. ACLARACIONES DEL USUARIO (prevalecen sobre lo que parezca verse en la foto): \"el pan es integral\". Valora si el conjunto encaja con lo pautado (tipo de alimento y tamaño de ración). Responde SOLO con JSON válido, sin markdown ni texto extra: {\"items\": [{\"nombre\": string corto SIN gramos (ej. \"Hamburguesa ternera magra\"), \"gramos\": number (ración estimada en g o ml), \"kcal\": number, \"proteina_g\": number, \"carbohidratos_g\": number, \"grasa_g\": number}], \"es_etiqueta\": boolean, \"producto\": {\"nombre\": string, \"base_g\": number, \"kcal\": number, \"proteina_g\": number, \"carbohidratos_g\": number, \"grasa_g\": number}|null, \"encaja_plan\": boolean|null, \"comentario\": string breve}";
+  const FROZEN_NO_PLAN = "CTX. Eres un nutricionista deportivo. Analiza la foto de esta comida (\"Cena\") sin una pauta nutricional configurada. No inventes un objetivo ni evalúes encaje con un plan inexistente. Identifica CADA alimento por separado, estima su ración en gramos y sus macros. Pero si la imagen es una ETIQUETA o tabla de información nutricional de un producto envasado (con valores de energía y macros impresos «por 100 g» y/o «por ración»), LÉELA en vez de estimar: devuelve \"es_etiqueta\": true; en \"items\" UN item con la ración que indique la etiqueta (nombre del producto, \"gramos\" = la ración en g —o 100 si la etiqueta no da ración— y kcal/macros de ESA ración tal como figuran); y en \"producto\" los valores POR 100 g de la etiqueta (\"base_g\": 100 y kcal/macros por 100 g), leídos tal cual, sin estimar. En cualquier otro caso (comida real en un plato, en la mano, en un envase abierto, etc.) devuelve \"es_etiqueta\": false, \"producto\": null y analízala con normalidad. Devuelve encaja_plan: null y limita el comentario a describir la estimación. Responde SOLO con JSON válido, sin markdown ni texto extra: {\"items\": [{\"nombre\": string corto SIN gramos (ej. \"Hamburguesa ternera magra\"), \"gramos\": number (ración estimada en g o ml), \"kcal\": number, \"proteina_g\": number, \"carbohidratos_g\": number, \"grasa_g\": number}], \"es_etiqueta\": boolean, \"producto\": {\"nombre\": string, \"base_g\": number, \"kcal\": number, \"proteina_g\": number, \"carbohidratos_g\": number, \"grasa_g\": number}|null, \"encaja_plan\": boolean|null, \"comentario\": string breve}";
+
+  it("sin menú es byte a byte el prompt anterior", () => {
+    expect(photoPrompt(withPlan)).toBe(FROZEN_WITH_PLAN);
+    expect(photoPrompt({ ...withPlan, hasMenu: false })).toBe(FROZEN_WITH_PLAN);
+    expect(photoPrompt(noPlan)).toBe(FROZEN_NO_PLAN);
+  });
+
+  it("con menú añade la cláusula: la 2ª imagen es el menú y actúa como aclaración", () => {
+    const prompt = photoPrompt({ ...withPlan, hasMenu: true });
+    expect(prompt).toContain("SEGUNDA imagen");
+    expect(prompt).toContain("MENÚ");
+    expect(prompt).toContain("DECLARADOS");
+    expect(prompt).toContain("estímalo de la foto");
+    // El menú no dispara la rama de etiqueta (es_etiqueta mira solo la 1ª imagen).
+    expect(prompt).toContain("\"es_etiqueta\" se refiere solo a la PRIMERA imagen");
+    expect(prompt).toContain("correspondencia");
+    expect(prompt).toContain("ración servida");
+    // Precedencia aclaración > menú > foto.
+    expect(prompt).toContain("prevalecen también sobre el menú");
+    // El resto del contrato (esquema, etiqueta, aclaraciones) sigue ahí.
+    expect(prompt).toContain('"es_etiqueta": boolean');
+    expect(prompt).toContain("ACLARACIONES DEL USUARIO");
+  });
+
+  it("con menú, el prompt sin menú es su prefijo intacto salvo la cláusula", () => {
+    const prompt = photoPrompt({ ...withPlan, hasMenu: true });
+    expect(prompt.length).toBeGreaterThan(FROZEN_WITH_PLAN.length);
+    expect(prompt.startsWith(FROZEN_WITH_PLAN.slice(0, 200))).toBe(true);
+  });
+});

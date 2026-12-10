@@ -104,8 +104,15 @@ export function photoPrompt(args: {
   protObjetivo: number | null;
   listaOpciones: string;
   note?: string | null;
+  /** F29 (DECISIONS #109): la 2ª imagen es el menú del comedor. Sin menú, el
+   *  prompt es byte a byte el anterior (test congelado en prompts.test.ts). */
+  hasMenu?: boolean;
 }): string {
   const mealLabel = MEAL_LABELS[args.meal];
+  // F29 · redacción CONGELADA tras validar los casos canónicos 2-5 de F29.
+  const menuClause = args.hasMenu
+    ? " La SEGUNDA imagen es el MENÚ o carta del comedor donde se sirvió esta comida, con los valores nutricionales que declara para cada plato: trátalo como una aclaración. El menú no es una etiqueta: \"es_etiqueta\" se refiere solo a la PRIMERA imagen. Para cada alimento del plato que aparezca en el menú, devuelve sus kcal y macros DECLARADOS tal como figuran (leídos, no estimados) y en \"gramos\" la ración que declare el menú; si el menú no indica ración, estima los gramos de la foto sin cambiar los valores declarados del plato completo. Lo que no aparezca en el menú, o lo que el menú no cuantifique, estímalo de la foto como siempre. En \"comentario\" di qué correspondencia asumes entre cada alimento de la foto y la línea del menú, y avisa si la ración servida parece distinta de la declarada. Si hay ACLARACIONES DEL USUARIO, prevalecen también sobre el menú."
+    : "";
   const noteClause = args.note?.trim()
     ? ` ACLARACIONES DEL USUARIO (prevalecen sobre lo que parezca verse en la foto): "${args.note.trim()}".`
     : "";
@@ -117,7 +124,7 @@ export function photoPrompt(args: {
     args.kcalObjetivo != null
       ? "Valora si el conjunto encaja con lo pautado (tipo de alimento y tamaño de ración)."
       : "Devuelve encaja_plan: null y limita el comentario a describir la estimación.";
-  return `${args.contexto} Eres un nutricionista deportivo. Analiza la foto de esta comida ("${mealLabel}") ${planContext} Identifica CADA alimento por separado, estima su ración en gramos y sus macros. Pero si la imagen es una ETIQUETA o tabla de información nutricional de un producto envasado (con valores de energía y macros impresos «por 100 g» y/o «por ración»), LÉELA en vez de estimar: devuelve "es_etiqueta": true; en "items" UN item con la ración que indique la etiqueta (nombre del producto, "gramos" = la ración en g —o 100 si la etiqueta no da ración— y kcal/macros de ESA ración tal como figuran); y en "producto" los valores POR 100 g de la etiqueta ("base_g": 100 y kcal/macros por 100 g), leídos tal cual, sin estimar. En cualquier otro caso (comida real en un plato, en la mano, en un envase abierto, etc.) devuelve "es_etiqueta": false, "producto": null y analízala con normalidad.${noteClause} ${verdict} Responde SOLO con JSON válido, sin markdown ni texto extra: {"items": [{"nombre": string corto SIN gramos (ej. "Hamburguesa ternera magra"), "gramos": number (ración estimada en g o ml), "kcal": number, "proteina_g": number, "carbohidratos_g": number, "grasa_g": number}], "es_etiqueta": boolean, "producto": {"nombre": string, "base_g": number, "kcal": number, "proteina_g": number, "carbohidratos_g": number, "grasa_g": number}|null, "encaja_plan": boolean|null, "comentario": string breve}`;
+  return `${args.contexto} Eres un nutricionista deportivo. Analiza la foto de esta comida ("${mealLabel}") ${planContext} Identifica CADA alimento por separado, estima su ración en gramos y sus macros. Pero si la imagen es una ETIQUETA o tabla de información nutricional de un producto envasado (con valores de energía y macros impresos «por 100 g» y/o «por ración»), LÉELA en vez de estimar: devuelve "es_etiqueta": true; en "items" UN item con la ración que indique la etiqueta (nombre del producto, "gramos" = la ración en g —o 100 si la etiqueta no da ración— y kcal/macros de ESA ración tal como figuran); y en "producto" los valores POR 100 g de la etiqueta ("base_g": 100 y kcal/macros por 100 g), leídos tal cual, sin estimar. En cualquier otro caso (comida real en un plato, en la mano, en un envase abierto, etc.) devuelve "es_etiqueta": false, "producto": null y analízala con normalidad.${menuClause}${noteClause} ${verdict} Responde SOLO con JSON válido, sin markdown ni texto extra: {"items": [{"nombre": string corto SIN gramos (ej. "Hamburguesa ternera magra"), "gramos": number (ración estimada en g o ml), "kcal": number, "proteina_g": number, "carbohidratos_g": number, "grasa_g": number}], "es_etiqueta": boolean, "producto": {"nombre": string, "base_g": number, "kcal": number, "proteina_g": number, "carbohidratos_g": number, "grasa_g": number}|null, "encaja_plan": boolean|null, "comentario": string breve}`;
 }
 
 // ── F-IA-2 · Estimar macros desde texto ──
