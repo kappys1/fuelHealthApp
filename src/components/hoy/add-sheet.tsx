@@ -908,6 +908,9 @@ function PhotoLayer({
   const fileRef = useRef<HTMLInputElement>(null);
   const [image, setImage] = useState<ProcessedImage | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  // F29: foto opcional del menú del comedor. Efímera: va al análisis y nunca se sube.
+  const [menu, setMenu] = useState<ProcessedImage | null>(null);
+  const menuRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState<PhotoResult | null>(null);
@@ -925,6 +928,24 @@ function PhotoLayer({
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo cargar la foto.");
     }
+  };
+
+  const pickMenu = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      setMenu(await processImage(file));
+      // El análisis anterior no contaba con este menú: hay que reanalizar.
+      setResult(null);
+      setItems([]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo cargar el menú.");
+    }
+  };
+
+  const removeMenu = () => {
+    setMenu(null);
+    setResult(null);
+    setItems([]);
   };
 
   // Share target: procesar la imagen compartida al montar la capa de foto.
@@ -946,6 +967,7 @@ function PhotoLayer({
         meal,
         note: note.trim() || null,
         date,
+        ...(menu ? { menu: { base64: menu.base64, mediaType: menu.mediaType } } : {}),
       });
       setResult(r);
       setItems(
@@ -1000,6 +1022,7 @@ function PhotoLayer({
   const reset = () => {
     setImage(null);
     setPreview(null);
+    setMenu(null);
     setNote("");
     setResult(null);
     setItems([]);
@@ -1061,9 +1084,79 @@ function PhotoLayer({
       ) : null}
 
       {image ? (
+        /* F29: menú del comedor como aclaración en foto. Un solo hueco, opcional. */
+        <div>
+          <input
+            ref={menuRef}
+            type="file"
+            accept="image/*,.heic,.heif"
+            aria-label="Seleccionar la foto del menú"
+            className="sr-only"
+            onChange={(e) => {
+              void pickMenu(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          {menu ? (
+            <div className="flex items-center gap-3 rounded-lg border border-line bg-surface-2 p-2">
+              <span className="relative block size-14 shrink-0 overflow-hidden rounded-md bg-surface">
+                {menu.isHeic ? (
+                  <span
+                    role="img"
+                    aria-label="Menú (HEIC, sin vista previa)"
+                    className="flex size-full items-center justify-center text-[10px] font-semibold text-muted-foreground"
+                  >
+                    HEIC
+                  </span>
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={`data:${menu.mediaType};base64,${menu.base64}`}
+                    alt="Foto del menú"
+                    className="size-full object-cover"
+                  />
+                )}
+              </span>
+              <span className="min-w-0 flex-1 text-[13px] text-foreground">
+                Menú del comedor
+                <span className="block text-[12px] text-muted-foreground">
+                  Sus valores se leen en lugar de estimarse
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => menuRef.current?.click()}
+                className="min-h-11 rounded-lg px-2 text-[12px] font-semibold text-primary"
+              >
+                Cambiar
+              </button>
+              <button
+                type="button"
+                onClick={removeMenu}
+                aria-label="Quitar la foto del menú"
+                className="app-icon-button shrink-0 border-0 bg-transparent text-muted-foreground"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => menuRef.current?.click()}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-line text-[13px] font-medium text-primary"
+            >
+              <Plus className="size-4" aria-hidden /> Foto del menú (opcional)
+            </button>
+          )}
+        </div>
+      ) : null}
+
+      {image ? (
         <label className="block">
           <span className="mb-1 block text-[12px] text-muted-foreground">
-            Aclaraciones (prevalecen sobre la foto)
+            {menu
+              ? "Aclaraciones (prevalecen sobre la foto y el menú)"
+              : "Aclaraciones (prevalecen sobre la foto)"}
           </span>
           <textarea
             value={note}
@@ -1094,7 +1187,9 @@ function PhotoLayer({
               ? "Analizando…"
               : result
                 ? "Reanalizar la foto con las aclaraciones"
-                : "Analizar foto"}
+                : menu
+                  ? "Analizar plato y menú"
+                  : "Analizar foto"}
           </button>
           {!online ? (
             <p className="text-center text-[12px] text-muted-foreground">

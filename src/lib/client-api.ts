@@ -499,6 +499,8 @@ export const api = {
     meal: MealKey;
     note?: string | null;
     date: string;
+    /** F29: foto del menú del comedor (efímera, solo para el modelo). */
+    menu?: { base64: string; mediaType: string };
   }) =>
     req<PhotoResult>("/api/ai/photo", {
       method: "POST",
