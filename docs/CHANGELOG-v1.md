@@ -517,6 +517,17 @@ Principio 9 («la IA habla con el atleta de hoy»): nada personal a fuego en pro
 - Servidor: `images[]` 1–4 con tope total de 4 MB (bajo el límite de Vercel), `image` suelto
   aceptado para la PWA en caché y error de validación visible. 710 tests + e2e del selector
   (IA mockeada) + build verdes. AC 🖐 1–5 y 8 pendientes de Alex en móvil.
+- Hallazgo en uso: HEIC sin convertir (Chrome de escritorio) → pasa tal cual a Gemini y la
+  miniatura muestra «HEIC»; sharp prebuilt no decodifica HEVC (#108).
+
+### v1.26 · Foto de Hoy con el menú del comedor (F29, segunda excepción a la congelación)
+
+- En Añadir → Foto, un hueco opcional «Foto del menú» bajo la foto del plato, con cambiar y
+  quitar. El menú hace de aclaración: los platos que aparecen traen los valores declarados y
+  lo demás se estima de la foto. Se acaba transcribir la tabla del menú en «Aclaraciones».
+- `photoPrompt` gana una cláusula que solo entra con menú (sin menú, byte a byte el anterior).
+  El menú es efímero: solo se guarda la foto del plato. Sin migración ni cambio de esquema.
+- 722 tests + e2e sin escrituras (IA mockeada) + build verdes. AC 🖐 1–5 pendientes de Alex.
 
 ---
 
