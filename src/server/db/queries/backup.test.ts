@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   bloatEventImportRow,
   dayImportRow,
@@ -282,8 +282,15 @@ describe("dayImportRow — round-trip de la sesión adaptada (F26, AC11)", () =>
 });
 
 describe("parseImport — preflight destructivo", () => {
+  // La primera carga de ./backup (drizzle, neon, schema) cuesta 2-3 s con la suite
+  // en paralelo y a veces superaba los 5 s del test que la pagaba. Se carga UNA vez
+  // aquí, con margen propio, y los tests miden solo la validación.
+  let parseImport: Awaited<ReturnType<typeof importParser>>;
+  beforeAll(async () => {
+    parseImport = await importParser();
+  }, 30_000);
+
   it("exige identidad y versión de Fuelboard", async () => {
-    const parseImport = await importParser();
     expect(() => parseImport({ data: {} })).toThrow(/export de Fuelboard válido/);
     expect(() => parseImport({ app: "otra-app", version: 2, data: {} })).toThrow(
       /export de Fuelboard válido/,
@@ -291,14 +298,12 @@ describe("parseImport — preflight destructivo", () => {
   });
 
   it("rechaza un export v2 truncado aunque conserve identidad y versión", async () => {
-    const parseImport = await importParser();
     expect(() =>
       parseImport({ app: "fuelboard", version: 2, data: {} }),
     ).toThrow(/export de Fuelboard válido/);
   });
 
   it("acepta v1 completo y añade las tablas posteriores vacías", async () => {
-    const parseImport = await importParser();
     const { bloatEvents, flexibleMeals, ...v1Data } = emptyV2Data();
     void bloatEvents;
     void flexibleMeals;
@@ -311,7 +316,6 @@ describe("parseImport — preflight destructivo", () => {
   });
 
   it("acepta v2 sin flexibles y restaura cero marcadores", async () => {
-    const parseImport = await importParser();
     const { flexibleMeals, ...v2Data } = emptyV2Data();
     void flexibleMeals;
     expect(
@@ -320,7 +324,6 @@ describe("parseImport — preflight destructivo", () => {
   });
 
   it("rechaza extra, duplicados y FK huérfana en marcadores flexibles", async () => {
-    const parseImport = await importParser();
     const base = {
       ...emptyV2Data(),
       days: [{ date: "2026-07-25" }],
@@ -361,7 +364,6 @@ describe("parseImport — preflight destructivo", () => {
   });
 
   it("rechaza fechas inválidas antes de mostrar la vista previa", async () => {
-    const parseImport = await importParser();
     expect(() =>
       parseImport({
         app: "fuelboard",
@@ -372,7 +374,6 @@ describe("parseImport — preflight destructivo", () => {
   });
 
   it("rechaza relaciones huérfanas antes de tocar la base", async () => {
-    const parseImport = await importParser();
     expect(() =>
       parseImport({
         app: "fuelboard",
