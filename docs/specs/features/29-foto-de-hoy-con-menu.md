@@ -1,5 +1,5 @@
 # F29 · Foto de Hoy con el menú del comedor
-**Estado**: implementada (2026-12-10, DECISIONS #110) · 🖐 AC 1–5 pendientes de Alex · aprobada (Alex, 2026-12-10, DECISIONS #109) · **Tamaño**: feature (pequeña; sin migración; toca `photoPrompt`, congelado)
+**Estado**: implementada (2026-12-10, DECISIONS #110) · AC 1–5 validados por Alex en móvil (2026-12-11), cerrada · aprobada (Alex, 2026-12-10, DECISIONS #109) · **Tamaño**: feature (pequeña; sin migración; toca `photoPrompt`, congelado)
 **Fecha**: 2026-12-10 · **Origen**: uso real de Alex, al validar F28. **Segunda excepción
 explícita a la congelación** (memoria «rediseño v3»): Alex la quiere aquí porque al corte le
 queda bastante. En la app nueva viaja como enmienda de I4/X3 (`FuelBoard/docs/03-EQUIVALENCIAS.md`).

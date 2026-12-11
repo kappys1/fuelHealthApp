@@ -527,7 +527,7 @@ Principio 9 («la IA habla con el atleta de hoy»): nada personal a fuego en pro
   lo demás se estima de la foto. Se acaba transcribir la tabla del menú en «Aclaraciones».
 - `photoPrompt` gana una cláusula que solo entra con menú (sin menú, byte a byte el anterior).
   El menú es efímero: solo se guarda la foto del plato. Sin migración ni cambio de esquema.
-- 722 tests + e2e sin escrituras (IA mockeada) + build verdes. AC 🖐 1–5 pendientes de Alex.
+- 722 tests + e2e sin escrituras (IA mockeada) + build verdes. AC 1–5 validados por Alex en móvil el 11-dic; F29 cerrada.
 
 ---
 
