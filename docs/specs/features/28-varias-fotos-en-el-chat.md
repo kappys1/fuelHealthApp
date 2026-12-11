@@ -1,5 +1,5 @@
 # F28 · Varias fotos en el Chat
-**Estado**: implementada (2026-12-04, DECISIONS #107) · 🖐 AC 1–5 y 8 pendientes de Alex · aprobada (Alex, 2026-12-04) · **Tamaño**: feature (pequeña; sin migración, sin tocar el prompt global)
+**Estado**: implementada (2026-12-04, DECISIONS #107) · AC 1–5 y 8 validados por Alex en móvil (2026-12-12), cerrada · aprobada (Alex, 2026-12-04) · **Tamaño**: feature (pequeña; sin migración, sin tocar el prompt global)
 **Fecha**: 2026-12-04 · **Origen**: uso real de Alex. **Excepción explícita a la congelación**
 de esta app (memoria «rediseño v3»): Alex la quiere en la app actual porque la usa a diario hasta
 el corte. En la app nueva entra como enmienda de I4 (`FuelBoard/docs/03-EQUIVALENCIAS.md`).

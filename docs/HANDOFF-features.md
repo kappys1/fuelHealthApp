@@ -92,7 +92,7 @@ Detalle largo en `docs/CHANGELOG-v1.md`. Resumen por fases:
 ### B3 · Ideas nuevas de Alex (sin especificar aún — pendientes de refinar)
 
 - ✅ **Foto de Hoy con el menú del comedor — F29 IMPLEMENTADA (2026-12-10)** (segunda excepción a la congelación, DECISIONS #109), spec [`docs/specs/features/29-foto-de-hoy-con-menu.md`](./specs/features/29-foto-de-hoy-con-menu.md). Plato + menú en Añadir → Foto; el menú hace de aclaración. AC 7–9 con evidencia automática; **AC 1–5 validados por Alex en móvil (2026-12-11); F29 cerrada**. AC 6 (café ×3) dio variación ajena a F29 → ver #110.
-- ✅ **Varias fotos en el Chat — F28 IMPLEMENTADA (2026-12-04)** (excepción a la congelación, DECISIONS #106 y #107), spec [`docs/specs/features/28-varias-fotos-en-el-chat.md`](./specs/features/28-varias-fotos-en-el-chat.md). Hasta 4 fotos por turno; plato + menú con macros → lee en vez de estimar. AC 6, 7, 9 y 10 con evidencia automática; **🖐 pendientes de Alex en móvil: AC 1, 2, 3 (plato + menú del trabajo), 4, 5 y 8**.
+- ✅ **Varias fotos en el Chat — F28 IMPLEMENTADA (2026-12-04)** (excepción a la congelación, DECISIONS #106 y #107), spec [`docs/specs/features/28-varias-fotos-en-el-chat.md`](./specs/features/28-varias-fotos-en-el-chat.md). Hasta 4 fotos por turno; plato + menú con macros → lee en vez de estimar. AC 6, 7, 9 y 10 con evidencia automática; **AC 1–5 y 8 validados por Alex en móvil (2026-12-12); F28 cerrada**.
 
 > Espacio para que Alex vaya añadiendo. Candidatas mencionadas hasta ahora:
 

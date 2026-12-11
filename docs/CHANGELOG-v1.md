@@ -516,7 +516,7 @@ Principio 9 («la IA habla con el atleta de hoy»): nada personal a fuego en pro
   declarado. Con una foto la instrucción es byte a byte la de #74. `chatSystemPrompt` intacto.
 - Servidor: `images[]` 1–4 con tope total de 4 MB (bajo el límite de Vercel), `image` suelto
   aceptado para la PWA en caché y error de validación visible. 710 tests + e2e del selector
-  (IA mockeada) + build verdes. AC 🖐 1–5 y 8 pendientes de Alex en móvil.
+  (IA mockeada) + build verdes. AC 1–5 y 8 validados por Alex en móvil el 12-dic; F28 cerrada.
 - Hallazgo en uso: HEIC sin convertir (Chrome de escritorio) → pasa tal cual a Gemini y la
   miniatura muestra «HEIC»; sharp prebuilt no decodifica HEVC (#108).
 
