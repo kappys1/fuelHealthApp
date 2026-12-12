@@ -4,6 +4,7 @@ import {
   groupSessions,
   lastSource,
   measurementDeltas,
+  perimeterChanges,
   prefillValues,
   siteSummaries,
   type BodyMeasureSite,
@@ -133,5 +134,54 @@ describe("prefillValues / lastSource — defaults del formulario", () => {
     expect(lastSource(rows)).toBe("propia");
     expect(lastSource([m("2026-12-01", "nutricionista", 1, 80)])).toBe("nutricionista");
     expect(lastSource([])).toBe("propia");
+  });
+});
+
+describe("perimeterChanges — contexto de IA (F30 Fase 2)", () => {
+  const rows = [
+    m("2026-10-20", "propia", 1, 83),
+    m("2026-11-01", "propia", 1, 82),
+    m("2026-11-01", "nutricionista", 1, 85),
+    m("2026-11-20", "propia", 1, 81.2),
+    m("2026-11-20", "propia", 2, 35),
+    m("2026-12-05", "propia", 1, 80.9),
+  ];
+
+  it("desde la visita: último valor vs el último de la MISMA fuente en o antes de la visita", () => {
+    const out = perimeterChanges(sites, rows, { since: "2026-11-01" });
+    // Solo lo medido después de la visita; el nutricionista no ha vuelto a medir.
+    expect(out).toEqual([
+      {
+        siteId: 1,
+        name: "Cintura",
+        source: "propia",
+        latest: { date: "2026-12-05", valueCm: 80.9 },
+        ref: { date: "2026-11-01", valueCm: 82 },
+        deltaCm: -1.1,
+      },
+      {
+        siteId: 2,
+        name: "Brazo",
+        source: "propia",
+        latest: { date: "2026-11-20", valueCm: 35 },
+        ref: null,
+        deltaCm: null,
+      },
+    ]);
+  });
+
+  it("sin visita de referencia: vs la anterior de la misma fuente", () => {
+    const out = perimeterChanges(sites, rows, { since: null });
+    const cinturaNutri = out.find((c) => c.siteId === 1 && c.source === "nutricionista")!;
+    expect(cinturaNutri.deltaCm).toBeNull();
+    const cinturaPropia = out.find((c) => c.siteId === 1 && c.source === "propia")!;
+    expect(cinturaPropia.ref).toEqual({ date: "2026-11-20", valueCm: 81.2 });
+    expect(cinturaPropia.deltaCm).toBe(-0.3);
+  });
+
+  it("`from` deja fuera lo que no se ha medido en la ventana", () => {
+    const out = perimeterChanges(sites, rows, { since: null, from: "2026-11-25" });
+    expect(out.map((c) => `${c.siteId}·${c.source}`)).toEqual(["1·propia"]);
+    expect(perimeterChanges(sites, rows, { since: null, from: "2026-12-06" })).toEqual([]);
   });
 });

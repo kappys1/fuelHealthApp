@@ -1,4 +1,4 @@
-import { dayKey, weekdayName } from "@/lib/dates";
+import { dayKey, shiftDayKey, weekdayName } from "@/lib/dates";
 import { effectiveHealthMetric } from "@/lib/effective-health";
 import type { FlexibleMealKey } from "@/lib/flexible-meals";
 import {
@@ -37,6 +37,12 @@ import type { EnergyBalance } from "@/server/analytics/energyBalance";
 import type { FlexibleImpact } from "@/server/analytics/flexibleImpact";
 import type { GaugeVerdict } from "@/server/analytics/gaugeVerdict";
 import type { MedWithDelta } from "@/server/analytics/medDeltas";
+import {
+  perimeterChanges,
+  type BodyMeasureSite,
+  type BodyMeasurement,
+  type PerimeterChange,
+} from "@/server/analytics/perimeters";
 import type { Trajectory } from "@/server/analytics/trajectory";
 import type { DailyRecord } from "@/server/analytics/types";
 import type { DatedEntry, DayView } from "@/server/db/queries/day";
@@ -339,6 +345,60 @@ export function medLines(meds: readonly MedWithDelta[]): string {
       return bits.join(" · ");
     })
     .join("\n");
+}
+
+// ── F30 Fase 2 · perímetros como línea de contexto (dato, no prompt) ──
+interface PerimeterInput {
+  sites: readonly BodyMeasureSite[];
+  measurements: readonly BodyMeasurement[];
+}
+
+const PERIMETER_HEADER = "Perímetros (cm; cada fuente comparada solo consigo misma)";
+
+function perimeterItem(c: PerimeterChange): string {
+  const head = `- ${c.name} · ${c.source}: ${num(c.latest.valueCm, 1)} (${c.latest.date})`;
+  if (c.ref == null || c.deltaCm == null) {
+    return `${head}, sin medida anterior de esta fuente`;
+  }
+  const d = c.deltaCm.toLocaleString("es-ES", {
+    maximumFractionDigits: 1,
+    signDisplay: "exceptZero",
+  });
+  return `${head}, ${d} vs ${num(c.ref.valueCm, 1)} (${c.ref.date})`;
+}
+
+/** Añade una línea a un bloque de contexto; vacía → bloque byte-idéntico. */
+export function appendContextLine(block: string, line: string): string {
+  return line ? `${block}\n${line}` : block;
+}
+
+/**
+ * Chat (F-IA-8): último valor y diferencia por punto y fuente, SOLO si se midió en
+ * los últimos 60 días (gate: sin datos recientes → "" y el contexto no cambia).
+ */
+export function chatPerimeterLine(data: PerimeterInput, today: string): string {
+  const changes = perimeterChanges(data.sites, data.measurements, {
+    since: null,
+    from: shiftDayKey(today, -59),
+  });
+  if (changes.length === 0) return "";
+  return [`${PERIMETER_HEADER}, últimos 60 días:`, ...changes.map(perimeterItem)].join("\n");
+}
+
+/**
+ * Preparar visita (F-IA-7): cambios desde la visita anterior (última MED). Sin MED
+ * registrada, vs la medida anterior de la misma fuente. Nada nuevo → "".
+ */
+export function visitPerimeterLine(
+  data: PerimeterInput,
+  lastVisit: string | null,
+): string {
+  const changes = perimeterChanges(data.sites, data.measurements, { since: lastVisit });
+  if (changes.length === 0) return "";
+  const label = lastVisit
+    ? ` desde la visita anterior (${lastVisit}):`
+    : ", sin visita anterior registrada (vs la medida anterior de la misma fuente):";
+  return [`${PERIMETER_HEADER}${label}`, ...changes.map(perimeterItem)].join("\n");
 }
 
 /**

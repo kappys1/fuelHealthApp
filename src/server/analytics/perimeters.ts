@@ -153,3 +153,51 @@ export function prefillValues(
 export function lastSource(rows: readonly BodyMeasurement[]): MeasureSource {
   return [...rows].sort(byDate).at(-1)?.source ?? "propia";
 }
+
+export interface PerimeterChange {
+  siteId: number;
+  name: string;
+  source: MeasureSource;
+  latest: { date: string; valueCm: number };
+  /** Referencia de la MISMA fuente; null si no hay. */
+  ref: { date: string; valueCm: number } | null;
+  deltaCm: number | null;
+}
+
+/**
+ * Cambios por punto y fuente para el contexto de la IA (F30 Fase 2). Se precalculan
+ * aquí: el modelo narra, no resta.
+ * - `since` (fecha de la visita anterior): solo lo medido DESPUÉS de esa fecha,
+ *   comparado con el último valor de la misma fuente en o antes de ella.
+ * - `since: null`: último valor vs el anterior de la misma fuente.
+ * - `from`: deja fuera los pares punto·fuente cuyo último valor es anterior (gate).
+ */
+export function perimeterChanges(
+  sites: readonly BodyMeasureSite[],
+  rows: readonly BodyMeasurement[],
+  opts: { since: string | null; from?: string },
+): PerimeterChange[] {
+  const asc = [...rows].sort(byDate);
+  const out: PerimeterChange[] = [];
+  for (const site of sortSites(sites)) {
+    for (const source of MEASURE_SOURCES) {
+      const own = asc.filter((r) => r.siteId === site.id && r.source === source);
+      const last = own.at(-1);
+      if (!last) continue;
+      if (opts.from && last.date < opts.from) continue;
+      if (opts.since && last.date <= opts.since) continue;
+      const refRow = opts.since
+        ? own.filter((r) => r.date <= opts.since!).at(-1)
+        : own.at(-2);
+      out.push({
+        siteId: site.id,
+        name: site.name,
+        source,
+        latest: { date: last.date, valueCm: last.valueCm },
+        ref: refRow ? { date: refRow.date, valueCm: refRow.valueCm } : null,
+        deltaCm: refRow ? diff(last.valueCm, refRow.valueCm) : null,
+      });
+    }
+  }
+  return out;
+}
