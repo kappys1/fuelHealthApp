@@ -4,6 +4,7 @@ import { retry } from "@/lib/retry";
 import { getHistorialData } from "@/server/db/queries/history";
 import { listMarksWithEntries } from "@/server/db/queries/marks";
 import { listMed } from "@/server/db/queries/med";
+import { listPerimeters } from "@/server/db/queries/perimeters";
 import { getTrendData } from "@/server/db/queries/trend";
 
 // La serie diaria se calcula en el servidor (co-localizado con Neon); la analítica
@@ -49,13 +50,14 @@ export default async function ProgresoPage({
       : "all";
   const initialHistoryFrom = params.from && isDayKey(params.from) ? params.from : "";
   const initialHistoryTo = params.to && isDayKey(params.to) ? params.to : "";
-  const [{ records, currentTarget, today }, med, historial, marks] =
+  const [{ records, currentTarget, today }, med, historial, marks, perimeters] =
     await retry(() =>
       Promise.all([
         getTrendData(),
         listMed(),
         getHistorialData(),
         listMarksWithEntries(),
+        listPerimeters(),
       ]),
     );
   return (
@@ -64,6 +66,7 @@ export default async function ProgresoPage({
       currentTarget={currentTarget}
       today={today}
       med={med}
+      perimeters={perimeters}
       historial={historial}
       marks={marks}
       initialSegment={initialSegment}

@@ -245,3 +245,28 @@ export const markPatchZ = z.object({
   name: z.string().min(1).max(120).optional(),
   family: z.string().max(60).nullable().optional(),
 });
+
+// F30 · Perímetros. Una sesión = (fecha, fuente) + un valor en cm por punto; null =
+// ese punto no se midió (o se borra al editar). `original` = clave previa al editar.
+export const measureSourceZ = z.enum(["propia", "nutricionista"]);
+const perimeterKeyZ = z.object({ date: dateZ, source: measureSourceZ });
+export const perimeterSessionZ = perimeterKeyZ.extend({
+  values: z
+    .array(
+      z.object({
+        siteId: z.number().int().positive(),
+        valueCm: z.number().min(1).max(300).nullable(),
+      }),
+    )
+    .max(50),
+  original: perimeterKeyZ.optional(),
+});
+export const perimeterSessionKeyZ = perimeterKeyZ;
+export const measureSiteCreateZ = z.object({ name: z.string().trim().min(1).max(60) });
+export const measureSitePatchZ = z.object({
+  name: z.string().trim().min(1).max(60).optional(),
+  active: z.boolean().optional(),
+});
+export const measureSiteOrderZ = z.object({
+  ids: z.array(z.number().int().positive()).min(1).max(50),
+});
