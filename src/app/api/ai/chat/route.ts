@@ -23,6 +23,8 @@ import {
   dayLines,
   marksContext,
   medLines,
+  appendContextLine,
+  chatPerimeterLine,
   planSummary,
   productsContext,
   recentMealsDetail,
@@ -66,6 +68,7 @@ import {
 } from "@/server/db/queries/chat";
 import { getChatWebSearch, listProducts } from "@/server/db/queries/lookups";
 import { listMed } from "@/server/db/queries/med";
+import { listPerimeters } from "@/server/db/queries/perimeters";
 import { getPlanContext } from "@/server/db/queries/plan";
 import { getTrainingWeekView } from "@/server/db/queries/training";
 import { getTrendData } from "@/server/db/queries/trend";
@@ -206,7 +209,17 @@ export async function POST(request: Request) {
     // Detalle por item de los últimos 7 días (F02): el chat ve QUÉ comió, no solo
     // los totales; días fuera del rango los pide (guardarraíl anti-invención).
     const detailFrom = shiftDayKey(today, -6);
-    const [plan, trend, meds, detail, recentEntries, marks, products, webSearch] =
+    const [
+      plan,
+      trend,
+      meds,
+      detail,
+      recentEntries,
+      marks,
+      products,
+      webSearch,
+      perimeters,
+    ] =
       await Promise.all([
         retry(() => getPlanContext(today)),
         retry(() => getTrendData(today)),
@@ -220,6 +233,8 @@ export async function POST(request: Request) {
         // F05 Fase 1: interruptor global (default ON). Gobierna a la vez el
         // párrafo web del prompt y la tool `googleSearch` de streamText.
         retry(() => getChatWebSearch()),
+        // F30 Fase 2: perímetros, con gate de 60 días en chatPerimeterLine.
+        retry(() => listPerimeters()),
       ]);
     if (!detail) throw new Error("Hilo no encontrado.");
 
@@ -307,11 +322,10 @@ export async function POST(request: Request) {
       planSummary: plan
         ? planSummary(plan.targets, plan.optionsByMeal)
         : "Sin plan de dieta configurado.",
-      trendAdherence: trendAndAdherence(
-        deficit,
-        adherence,
-        flexibleImpact,
-        trajectory,
+      // F30 Fase 2: sin medidas de perímetro en 60 días → bloque byte-idéntico (AC 8).
+      trendAdherence: appendContextLine(
+        trendAndAdherence(deficit, adherence, flexibleImpact, trajectory),
+        chatPerimeterLine(perimeters, today),
       ),
       meds: medLines(meds),
       days30: dayLines(trend.records, 30, {

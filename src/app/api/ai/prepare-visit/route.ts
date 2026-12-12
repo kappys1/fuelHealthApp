@@ -13,11 +13,13 @@ import {
   medLines,
   trajectoryLine,
   trendSummary,
+  visitPerimeterLine,
 } from "@/server/ai/context";
 import { aiErrorResponse } from "@/server/ai/errors";
 import { prepareVisitPrompt } from "@/server/ai/prompts";
 import { listMarksWithEntries } from "@/server/db/queries/marks";
 import { listMed } from "@/server/db/queries/med";
+import { listPerimeters } from "@/server/db/queries/perimeters";
 import { getTrendData } from "@/server/db/queries/trend";
 
 /*
@@ -33,11 +35,13 @@ export async function POST() {
   let trend: Awaited<ReturnType<typeof getTrendData>>;
   let meds: Awaited<ReturnType<typeof listMed>>;
   let marks: Awaited<ReturnType<typeof listMarksWithEntries>>;
+  let perimeters: Awaited<ReturnType<typeof listPerimeters>>;
   try {
-    [trend, meds, marks] = await Promise.all([
+    [trend, meds, marks, perimeters] = await Promise.all([
       retry(() => getTrendData()),
       retry(() => listMed()),
       retry(() => listMarksWithEntries()),
+      retry(() => listPerimeters()),
     ]);
   } catch (err) {
     return serverError(err);
@@ -77,6 +81,8 @@ export async function POST() {
           trendSummary(deficit),
           trajectoryLine(trajectory),
           flexibleImpactLine(flexibleImpact),
+          // F30 Fase 2: perímetros desde la visita anterior (última MED), por fuente.
+          visitPerimeterLine(perimeters, meds.at(-1)?.date ?? null),
         ]
           .filter(Boolean)
           .join("\n"),
