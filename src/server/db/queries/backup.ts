@@ -6,6 +6,9 @@ import { db, schema } from "@/server/db";
 import { productImportRow } from "../products-map";
 import { normalizeTrainingSettings } from "../settings-map";
 import {
+  DEFAULT_MEASURE_SITES,
+  bodyMeasureSiteImportRow,
+  bodyMeasurementImportRow,
   bloatEventImportRow,
   dayImportRow,
   flexibleMealImportRow,
@@ -28,7 +31,7 @@ import {
 */
 
 export const EXPORT_APP = "fuelboard";
-export const EXPORT_VERSION = 3 as const;
+export const EXPORT_VERSION = 4 as const;
 
 export interface FullExport {
   app: typeof EXPORT_APP;
@@ -58,6 +61,8 @@ export async function exportAll(): Promise<FullExport> {
     trainingSessions,
     performanceMarks,
     markEntries,
+    bodyMeasureSites,
+    bodyMeasurements,
   ] = await Promise.all([
     db.select().from(schema.dietVersions),
     db.select().from(schema.planOptions),
@@ -78,6 +83,8 @@ export async function exportAll(): Promise<FullExport> {
     db.select().from(schema.trainingSessions),
     db.select().from(schema.performanceMarks),
     db.select().from(schema.markEntries),
+    db.select().from(schema.bodyMeasureSites),
+    db.select().from(schema.bodyMeasurements),
   ]);
 
   return {
@@ -104,6 +111,8 @@ export async function exportAll(): Promise<FullExport> {
       trainingSessions,
       performanceMarks,
       markEntries,
+      bodyMeasureSites,
+      bodyMeasurements,
     },
   };
 }
@@ -137,6 +146,18 @@ const v3DataShape = {
   ...v2DataShape,
   flexibleMeals: z.array(anyRow),
 };
+// F30 · perímetros. Un backup anterior (v1–v3) repone los puntos por defecto.
+const preF30Defaults = {
+  bodyMeasureSites: z
+    .array(anyRow)
+    .default(() => DEFAULT_MEASURE_SITES.map((r) => ({ ...r }))),
+  bodyMeasurements: z.array(anyRow).default([]),
+};
+const v4DataShape = {
+  ...v3DataShape,
+  bodyMeasureSites: z.array(anyRow),
+  bodyMeasurements: z.array(anyRow),
+};
 const importSchema = z.discriminatedUnion("version", [
   z.object({
     app: z.literal(EXPORT_APP),
@@ -146,6 +167,7 @@ const importSchema = z.discriminatedUnion("version", [
       ...v1DataShape,
       bloatEvents: z.array(anyRow).default([]),
       flexibleMeals: z.array(anyRow).default([]),
+      ...preF30Defaults,
     }),
   }),
   z.object({
@@ -155,13 +177,20 @@ const importSchema = z.discriminatedUnion("version", [
     data: z.object({
       ...v2DataShape,
       flexibleMeals: z.array(anyRow).default([]),
+      ...preF30Defaults,
     }),
+  }),
+  z.object({
+    app: z.literal(EXPORT_APP),
+    version: z.literal(3),
+    exportedAt: z.string().optional(),
+    data: z.object({ ...v3DataShape, ...preF30Defaults }),
   }),
   z.object({
     app: z.literal(EXPORT_APP),
     version: z.literal(EXPORT_VERSION),
     exportedAt: z.string().optional(),
-    data: z.object(v3DataShape),
+    data: z.object(v4DataShape),
   }),
 ]);
 
@@ -195,6 +224,8 @@ const ID_TABLES = [
   "trainingSessions",
   "performanceMarks",
   "markEntries",
+  "bodyMeasureSites",
+  "bodyMeasurements",
 ] as const satisfies readonly (keyof ImportData)[];
 
 function importError(table: keyof ImportData, index: number, field: string): never {
@@ -266,6 +297,13 @@ function validateImportData(data: ImportData): void {
     if (flexibleKeys.has(key)) importError("flexibleMeals", index, "meal");
     flexibleKeys.add(key);
   });
+  // F30 · una sesión = (fecha, fuente): un solo valor por punto.
+  const measurementKeys = new Set<string>();
+  data.bodyMeasurements.forEach((row, index) => {
+    const key = `${String(row.date)}\u0000${String(row.source)}\u0000${String(row.siteId)}`;
+    if (measurementKeys.has(key)) importError("bodyMeasurements", index, "siteId");
+    measurementKeys.add(key);
+  });
 
   const dateFields: [keyof ImportData, string][] = [
     ["dietVersions", "effectiveFrom"],
@@ -278,6 +316,7 @@ function validateImportData(data: ImportData): void {
     ["medMeasurements", "date"],
     ["trainingPlans", "validFrom"],
     ["markEntries", "recordedOn"],
+    ["bodyMeasurements", "date"],
   ];
   dateFields.forEach(([table, field]) => assertField(data, table, field, isDate));
   assertField(data, "trainingPlans", "validTo", isNullableDate);
@@ -293,6 +332,8 @@ function validateImportData(data: ImportData): void {
     ["products", ["baseKcal", "baseProt", "baseCarb", "baseFat"]],
     ["trainingSessions", ["sort"]],
     ["markEntries", ["value"]],
+    ["bodyMeasureSites", ["sort"]],
+    ["bodyMeasurements", ["valueCm"]],
   ];
   requiredNumbers.forEach(([table, fields]) =>
     fields.forEach((field) => assertField(data, table, field, isFiniteNumber)),
@@ -326,11 +367,15 @@ function validateImportData(data: ImportData): void {
     ["trainingPlans", ["programa", "etiqueta"]],
     ["trainingSessions", ["key", "nombre", "contenido"]],
     ["performanceMarks", ["name", "unit"]],
+    ["bodyMeasureSites", ["name"]],
   ];
   stringFields.forEach(([table, fields]) =>
     fields.forEach((field) => assertField(data, table, field, isString)),
   );
   assertField(data, "days", "notes", isNullableString);
+  assertField(data, "bodyMeasureSites", "active", (v) => typeof v === "boolean");
+  assertField(data, "bodyMeasurements", "note", isNullableString);
+  assertField(data, "bodyMeasurements", "source", isEnum(schema.BODY_MEASURE_SOURCES));
   // F26 Fase 2 · la sesión adaptada viaja en el backup como tres campos del día.
   assertField(data, "days", "adaptedSession", isNullableString);
   assertField(data, "days", "adaptedReason", isNullableString);
@@ -378,6 +423,7 @@ function validateImportData(data: ImportData): void {
   assertForeignKey(data, "days", "sessionRef", "trainingSessions", "id", true);
   assertForeignKey(data, "chatMessages", "threadId", "chatThreads");
   assertForeignKey(data, "markEntries", "markId", "performanceMarks");
+  assertForeignKey(data, "bodyMeasurements", "siteId", "bodyMeasureSites");
 }
 
 /** Valida el archivo y devuelve los datos + el conteo (para la vista previa). */
@@ -422,6 +468,8 @@ export async function applyImport(data: ImportData): Promise<ImportResult> {
     db.delete(schema.days),
     db.delete(schema.trainingSessions),
     db.delete(schema.trainingPlans),
+    db.delete(schema.bodyMeasurements),
+    db.delete(schema.bodyMeasureSites),
     db.delete(schema.markEntries),
     db.delete(schema.performanceMarks),
     db.delete(schema.healthMetrics),
@@ -656,6 +704,21 @@ export async function applyImport(data: ImportData): Promise<ImportResult> {
     );
   }
 
+  if (data.bodyMeasureSites.length) {
+    queries.push(
+      db.insert(schema.bodyMeasureSites).overridingSystemValue().values(
+        data.bodyMeasureSites.map(bodyMeasureSiteImportRow),
+      ),
+    );
+  }
+  if (data.bodyMeasurements.length) {
+    queries.push(
+      db.insert(schema.bodyMeasurements).overridingSystemValue().values(
+        data.bodyMeasurements.map(bodyMeasurementImportRow),
+      ),
+    );
+  }
+
   const identityTables = [
     "diet_versions",
     "plan_options",
@@ -672,6 +735,8 @@ export async function applyImport(data: ImportData): Promise<ImportResult> {
     "training_sessions",
     "performance_marks",
     "mark_entries",
+    "body_measure_sites",
+    "body_measurements",
   ] as const;
   for (const table of identityTables) {
     const identifier = sql.raw(`"${table}"`);
