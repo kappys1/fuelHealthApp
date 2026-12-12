@@ -24,6 +24,10 @@ health_metrics     date (PK) · steps · active_kcal · basal_kcal · hrv_ms ·
                    body_fat_pct · source (endpoint|csv) · updated_at
 workouts           id · date · type · duration_min · avg_hr · active_kcal
 med_measurements   id · date · fat_kg · muscle_kg · weight_kg
+body_measure_sites id · name · sort · active (default true) · created_at   (F30;
+                   semilla Cintura/Brazo/Muslo en 0022; nunca se borra, se desactiva)
+body_measurements  id · date · source (propia|nutricionista) · site_id (FK) ·
+                   value_cm · note (null) · created_at · unique(date, source, site_id)
 favorites          id · meal · name · kcal · prot · carb · fat  (unique meal+name)
 day_templates      id · name (unique) · items jsonb [{meal,name,kcal,prot,carb,fat}]
 chat_threads       id · title · created_at · updated_at

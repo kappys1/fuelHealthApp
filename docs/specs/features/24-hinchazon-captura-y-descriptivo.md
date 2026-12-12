@@ -1,6 +1,6 @@
 # F24 · Hinchazón: captura sin momento y descriptivo honesto
 
-**Estado**: **aprobada**, pendiente de implementar · **Tamaño**: feature (3 fases)
+**Estado**: **aprobada**, pendiente de implementar · **Fase 1 absorbida por [F31](./31-repaso-de-ayer.md)** (2026-12-12, reglas intactas; Fases 2 y 3 siguen aquí) · **Tamaño**: feature (3 fases)
 **Fecha**: 2026-08-09 · **Origen**: sesión de grilling del 2026-08-09. Salió de auditar qué
 datos recoge la app y no lee nadie.
 
