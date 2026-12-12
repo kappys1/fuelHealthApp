@@ -1,5 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  DEFAULT_MEASURE_SITES,
+  bodyMeasureSiteImportRow,
+  bodyMeasurementImportRow,
   bloatEventImportRow,
   dayImportRow,
   flexibleMealImportRow,
@@ -420,5 +423,68 @@ describe("trainingSessionImportRow — round-trip F20 (AC15)", () => {
 
   it("restaura null cuando el export anterior no tenía franja", () => {
     expect(trainingSessionImportRow(base).franja).toBeNull();
+  });
+});
+
+/*
+  F30 · AC 7: export → restore deja body_measure_sites y body_measurements
+  idénticas. El export vuelca `select *`; el restore reinserta vía los mapeos puros
+  conservando ids y FK. Un backup anterior a F30 repone los puntos por defecto.
+*/
+describe("perímetros — round-trip export/restore (F30, AC 7)", () => {
+  let parseImport: Awaited<ReturnType<typeof importParser>>;
+  beforeAll(async () => {
+    parseImport = await importParser();
+  }, 30_000);
+
+  const createdAt = new Date("2026-12-12T08:15:30.123Z");
+  const sitesExport = [
+    { id: 1, name: "Cintura (ombligo)", sort: 0, active: true, createdAt },
+    { id: 4, name: "Cadera", sort: 1, active: false, createdAt },
+  ];
+  const measurementsExport = [
+    { id: 10, date: "2026-12-01", source: "propia", siteId: 1, valueCm: 81.5, note: null, createdAt },
+    { id: 11, date: "2026-12-01", source: "nutricionista", siteId: 4, valueCm: 96, note: "con cinta", createdAt },
+  ];
+  const v4 = (data: Record<string, unknown[]>) => ({
+    app: "fuelboard",
+    version: 4,
+    data: { ...emptyV2Data(), bodyMeasureSites: sitesExport, bodyMeasurements: measurementsExport, ...data },
+  });
+
+  it("los mapeos reproducen las filas exportadas campo a campo", () => {
+    expect(sitesExport.map(bodyMeasureSiteImportRow)).toEqual(sitesExport);
+    expect(measurementsExport.map(bodyMeasurementImportRow)).toEqual(measurementsExport);
+    // Copia el Date (no comparte referencia) y conserva los milisegundos.
+    expect(bodyMeasureSiteImportRow(sitesExport[0]!).createdAt).not.toBe(createdAt);
+  });
+
+  it("un export v4 pasa el preflight con las dos tablas intactas", () => {
+    const data = parseImport(v4({}));
+    expect(data.bodyMeasureSites).toEqual(sitesExport);
+    expect(data.bodyMeasurements).toEqual(measurementsExport);
+  });
+
+  it("un backup anterior a F30 restaura los tres puntos por defecto y cero medidas", () => {
+    const data = parseImport({ app: "fuelboard", version: 3, data: emptyV2Data() });
+    expect(data.bodyMeasureSites.map((r) => r.name)).toEqual(
+      DEFAULT_MEASURE_SITES.map((r) => r.name),
+    );
+    expect(data.bodyMeasurements).toEqual([]);
+  });
+
+  it("rechaza fuente inválida, punto huérfano y sesión duplicada", () => {
+    const bad = (row: Record<string, unknown>) =>
+      v4({ bodyMeasurements: [{ ...measurementsExport[0]!, ...row }] });
+    expect(() => parseImport(bad({ source: "bascula" }))).toThrow(/bodyMeasurements\[0\]\.source/);
+    expect(() => parseImport(bad({ siteId: 99 }))).toThrow(/bodyMeasurements\[0\]\.siteId/);
+    expect(() => parseImport(bad({ valueCm: null }))).toThrow(/bodyMeasurements\[0\]\.valueCm/);
+    expect(() =>
+      parseImport(
+        v4({
+          bodyMeasurements: [measurementsExport[0]!, { ...measurementsExport[0]!, id: 12 }],
+        }),
+      ),
+    ).toThrow(/bodyMeasurements\[1\]\.siteId/);
   });
 });

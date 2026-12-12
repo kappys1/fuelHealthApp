@@ -22,6 +22,8 @@ const TABLE_LABELS: Record<string, string> = {
   healthMetrics: "métricas de salud",
   workouts: "entrenamientos",
   medMeasurements: "MED",
+  bodyMeasureSites: "puntos de perímetro",
+  bodyMeasurements: "perímetros",
   favorites: "favoritos",
   products: "productos",
   dayTemplates: "plantillas",

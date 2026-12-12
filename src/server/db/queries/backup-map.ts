@@ -148,3 +148,38 @@ export function trainingSessionImportRow(r: Record<string, unknown>) {
     sort: Number(r.sort),
   };
 }
+
+/*
+  F30 · perímetros. Puntos por defecto = semilla de la migración 0022 (mismos
+  nombres y orden). Un backup anterior a F30 (v1–v3) no trae puntos: el restore los
+  repone para que el formulario no quede vacío.
+*/
+export const DEFAULT_MEASURE_SITES = [
+  { id: 1, name: "Cintura (ombligo)", sort: 0, active: true },
+  { id: 2, name: "Brazo (relajado, punto medio)", sort: 1, active: true },
+  { id: 3, name: "Muslo (punto medio)", sort: 2, active: true },
+] as const;
+
+/** Fila de body_measure_sites del export → inserción (conserva el id). */
+export function bodyMeasureSiteImportRow(r: Record<string, unknown>) {
+  return {
+    id: Number(r.id),
+    name: String(r.name),
+    sort: Number(r.sort),
+    active: r.active !== false,
+    createdAt: dt(r.createdAt),
+  };
+}
+
+/** Fila de body_measurements del export → inserción (conserva id y FK). */
+export function bodyMeasurementImportRow(r: Record<string, unknown>) {
+  return {
+    id: Number(r.id),
+    date: String(r.date),
+    source: String(r.source),
+    siteId: Number(r.siteId),
+    valueCm: Number(r.valueCm),
+    note: s(r.note),
+    createdAt: dt(r.createdAt),
+  };
+}
