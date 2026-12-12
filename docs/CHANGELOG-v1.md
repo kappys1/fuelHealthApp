@@ -529,6 +529,17 @@ Principio 9 («la IA habla con el atleta de hoy»): nada personal a fuego en pro
   El menú es efímero: solo se guarda la foto del plato. Sin migración ni cambio de esquema.
 - 722 tests + e2e sin escrituras (IA mockeada) + build verdes. AC 1–5 validados por Alex en móvil el 11-dic; F29 cerrada.
 
+### v1.27 · Perímetros corporales (F30)
+
+- Progreso → MED gana el bloque «Perímetros»: Cintura, Brazo y Muslo sembrados, puntos
+  configurables (añadir, renombrar, reordenar, desactivar; nunca borrar) y sesiones
+  `(fecha, fuente)` en bottom-sheet con precarga del último valor de esa fuente.
+- Diferencias `actual − anterior` solo dentro de la misma fuente (`analytics/perimeters`), en
+  color neutro; mini-serie con una línea por fuente, sin doble eje. Migración aditiva **0022**.
+- Export/restore **v4** con las dos tablas (un backup v1–v3 repone los puntos por defecto).
+  Preparar visita y Chat (gate de 60 días) reciben los cambios como línea de contexto, sin
+  tocar `prompts.ts`. 742 tests + build verdes; AC 1, 2, 3, 6 y 9 pendientes del pulgar de Alex.
+
 ---
 
 ## 2. Decisiones clave por tema (resumen de `DECISIONS.md`)
