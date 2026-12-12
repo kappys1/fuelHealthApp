@@ -479,3 +479,46 @@ export const markEntries = pgTable("mark_entries", {
     .notNull()
     .defaultNow(),
 });
+
+// ── body_measure_sites / body_measurements (F30 · perímetros, migración 0022) ──
+// Puntos de medida configurables (nombre + orden + activo). Nunca se borra un punto
+// con mediciones: se desactiva y su historial se queda. La semilla (Cintura · Brazo ·
+// Muslo) va en la migración 0022, idempotente.
+export const BODY_MEASURE_SOURCES = ["propia", "nutricionista"] as const;
+
+export const bodyMeasureSites = pgTable("body_measure_sites", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  name: text().notNull(),
+  sort: integer().notNull().default(0),
+  active: boolean().notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+// Una sesión de medida = (fecha, fuente); una fila por punto medido. Principio 5:
+// cada fuente se compara solo consigo misma (analytics/perimeters).
+export const bodyMeasurements = pgTable(
+  "body_measurements",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    // 'YYYY-MM-DD' Europe/Madrid vía lib/dates; nunca toISOString.
+    date: date({ mode: "string" }).notNull(),
+    source: text().notNull(),
+    siteId: integer("site_id")
+      .notNull()
+      .references(() => bodyMeasureSites.id),
+    valueCm: real("value_cm").notNull(),
+    note: text(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique("body_measurements_date_source_site_unique").on(t.date, t.source, t.siteId),
+    check(
+      "body_measurements_source_check",
+      sql`${t.source} in ('propia', 'nutricionista')`,
+    ),
+  ],
+);
