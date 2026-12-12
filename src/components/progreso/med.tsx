@@ -30,7 +30,9 @@ import {
   type MedMeasurement,
   type MedWithDelta,
 } from "@/server/analytics/medDeltas";
+import type { PerimetersData } from "@/server/db/queries/perimeters";
 import { HowCalculated } from "./how-calculated";
+import { Perimeters } from "./perimeters";
 
 const parseKg = (s: string): number | null =>
   s.trim() === "" ? null : Number(s.replace(",", "."));
@@ -57,7 +59,13 @@ const shortLabel = (date: string) => labelForKey(date).replace(/^\S+\s/, "");
   eje, entrada retroactiva cómoda y «Preparar visita» (F-IA-7). Las MED se comparan
   solo entre sí (principio 5).
 */
-export function Med({ initialMed }: { initialMed: MedWithDelta[] }) {
+export function Med({
+  initialMed,
+  initialPerimeters,
+}: {
+  initialMed: MedWithDelta[];
+  initialPerimeters: PerimetersData;
+}) {
   // Estado base sin deltas; las diferencias se recalculan (analytics puro).
   const [rows, setRows] = useState<MedMeasurement[]>(() =>
     initialMed.map(stripDelta),
@@ -193,6 +201,9 @@ export function Med({ initialMed }: { initialMed: MedWithDelta[] }) {
           </ul>
         )}
       </section>
+
+      {/* F30 · Perímetros: composición entre MED, por fuente (principio 5). */}
+      <Perimeters initial={initialPerimeters} />
 
       {formOpen ? (
         <MedForm

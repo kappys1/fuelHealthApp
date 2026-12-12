@@ -5,6 +5,7 @@ import type { MedWithDelta } from "@/server/analytics/medDeltas";
 import type { DailyRecord, DayTarget } from "@/server/analytics/types";
 import type { HistorialEntry } from "@/server/db/queries/history";
 import type { MarkDTO } from "@/server/db/queries/marks";
+import type { PerimetersData } from "@/server/db/queries/perimeters";
 import { Historial } from "./historial";
 import { Med } from "./med";
 import { Tendencia } from "./tendencia";
@@ -26,6 +27,7 @@ export function ProgresoClient({
   currentTarget,
   today,
   med,
+  perimeters,
   historial,
   marks,
   initialSegment = "tendencia",
@@ -40,6 +42,7 @@ export function ProgresoClient({
   currentTarget: DayTarget;
   today: string;
   med: MedWithDelta[];
+  perimeters: PerimetersData;
   historial: HistorialEntry[];
   marks: MarkDTO[];
   initialSegment?: Segment;
@@ -108,7 +111,7 @@ export function ProgresoClient({
           summaryDays={initialSummary}
         />
       ) : segment === "med" ? (
-        <Med initialMed={med} />
+        <Med initialMed={med} initialPerimeters={perimeters} />
       ) : (
         <Historial
           entries={historial}

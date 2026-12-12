@@ -24,6 +24,11 @@ import type {
   CanonicalTrainingUndo,
 } from "@/lib/training-persistence";
 import type { MedWithDelta } from "@/server/analytics/medDeltas";
+import type {
+  BodyMeasureSite,
+  MeasureSource,
+} from "@/server/analytics/perimeters";
+import type { PerimetersData } from "@/server/db/queries/perimeters";
 import type { MessageDTO, ThreadDTO } from "@/server/db/queries/chat";
 import type {
   AdaptedSessionSnapshot as AdaptedSessionUndo,
@@ -60,6 +65,13 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
     throw new ApiError(msg, res.status);
   }
   return res.json() as Promise<T>;
+}
+
+export interface PerimeterSessionInput {
+  date: string;
+  source: MeasureSource;
+  values: { siteId: number; valueCm: number | null }[];
+  original?: { date: string; source: MeasureSource };
 }
 
 export interface EntryInput {
@@ -442,6 +454,39 @@ export const api = {
     req<{ ok: true }>(`/api/med/${id}`, { method: "DELETE" }),
 
   listMed: () => req<{ med: MedWithDelta[] }>("/api/med"),
+
+  // Perímetros (F30)
+  listPerimeters: () => req<PerimetersData>("/api/perimeters"),
+
+  savePerimeterSession: (input: PerimeterSessionInput) =>
+    req<{ ok: true }>("/api/perimeters/sessions", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    }),
+
+  deletePerimeterSession: (key: { date: string; source: MeasureSource }) =>
+    req<{ ok: true }>("/api/perimeters/sessions", {
+      method: "DELETE",
+      body: JSON.stringify(key),
+    }),
+
+  createMeasureSite: (name: string) =>
+    req<{ site: BodyMeasureSite }>("/api/perimeters/sites", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+
+  updateMeasureSite: (id: number, patch: { name?: string; active?: boolean }) =>
+    req<{ site: BodyMeasureSite }>(`/api/perimeters/sites/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
+
+  reorderMeasureSites: (ids: number[]) =>
+    req<{ ok: true }>("/api/perimeters/sites/order", {
+      method: "PUT",
+      body: JSON.stringify({ ids }),
+    }),
 
   // Settings
   saveSessionMap: (map: TrainingByWeekday) =>
