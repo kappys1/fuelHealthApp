@@ -29,8 +29,11 @@ y se usan: por *momentos de uso*, no por features). Ante ambigüedad de contenid
 
 - **`main` es la verdad desplegada.** Wellness v2 se integró (Gate 6 cerrado); la rama
   `feat/wellness-premium-v2` ya no aporta nada sobre `main`. `docs/REDESIGN-*.md` pasa a
-  ser histórico. **Rama de trabajo actual: `main`**; las features se hacen en ramas
-  `feat/fNN-*` y se mergean.
+  ser histórico. **Nunca se commitea directamente en `main`** (Alex, 2026-12-12,
+  DECISIONS #115): todo trabajo (feature, fix, docs) va en una rama `feat/fNN-*` o
+  `fix/*` → push → **PR** → se verifica en el **preview de Vercel** → merge a `main` →
+  deploy de producción. Las migraciones de BD han de ser aditivas y compatibles con el
+  código que ya está en producción, para poder aplicarlas antes del merge.
 - **Fases 0–5 completas, desplegadas y en uso** (Vercel `fuelboard`, región `fra1`) —
   **v1 completa** (resumen en `docs/CHANGELOG-v1.md`):
   - **F0**: Next 16 + Tailwind4/shadcn tematizado (tokens 05 §2, AA verificado),
