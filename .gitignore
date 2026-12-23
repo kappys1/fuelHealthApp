@@ -73,3 +73,7 @@ src/server/ingest/__fixtures__/hae-real.csv
 # Python bytecode from skill scripts
 __pycache__/
 *.pyc
+
+# Exports personales en la raíz y salida del informe de perfil (datos de salud)
+/fuelboard-export*.json
+/analysis/perfil/out/
