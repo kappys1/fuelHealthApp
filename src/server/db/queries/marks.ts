@@ -124,13 +124,13 @@ export async function updateMarkEntry(
 }
 
 /**
- * Edita la marca en sí (F11): nombre y/o familia. NO toca measureType/unit (cambiar
- * el tipo invalidaría las entradas — decisión firme de la spec). `family: null`
+ * Edita la marca en sí (F11): nombre, familia y/o unidad (#117). NO toca measureType
+ * (cambiar el tipo invalidaría las entradas — decisión firme de la spec). `family: null`
  * la vacía. Molde de updateMarkEntry.
  */
 export async function updateMark(
   id: number,
-  patch: { name?: string; family?: string | null },
+  patch: { name?: string; family?: string | null; unit?: string },
 ): Promise<void> {
   await db.update(schema.performanceMarks).set(patch).where(eq(schema.performanceMarks.id, id));
 }

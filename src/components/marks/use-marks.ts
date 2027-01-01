@@ -49,11 +49,11 @@ export function useMarks(initialMarks: MarkDTO[]) {
     router.refresh();
   };
 
-  // Editar la marca (F11): nombre y/o familia. Optimista con revert, calcado de
+  // Editar la marca (F11): nombre, familia y/o unidad. Optimista con revert, calcado de
   // updateEntry. Un cambio de nombre reordena la lista (byName) → re-sort tras mutar.
   const updateMark = async (
     markId: number,
-    patch: { name?: string; family?: string | null },
+    patch: { name?: string; family?: string | null; unit?: string },
   ) => {
     const snapshot = marks;
     setMarks((prev) =>

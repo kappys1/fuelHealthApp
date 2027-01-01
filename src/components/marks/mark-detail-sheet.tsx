@@ -36,6 +36,7 @@ import {
   sortEntriesAsc,
 } from "@/lib/marks";
 import type { MarkDTO, MarkEntryDTO } from "@/server/db/queries/marks";
+import { DirectionHint } from "./direction-hint";
 import { FamilyPicker } from "./family-picker";
 import { MarkValueInput } from "./mark-value-input";
 
@@ -71,7 +72,7 @@ export function MarkDetailSheet({
   ) => Promise<void>;
   onUpdateMark: (
     markId: number,
-    patch: { name: string; family: string | null },
+    patch: { name: string; family: string | null; unit?: string },
   ) => Promise<void>;
   onDeleteEntry: (markId: number, entry: MarkEntryDTO) => void;
   onRestoreEntry: (markId: number, entry: MarkEntryDTO) => void;
@@ -103,9 +104,9 @@ export function MarkDetailSheet({
 
   const asc = sortEntriesAsc(mark.entries);
   const desc = [...asc].reverse();
-  const best = bestEntry(mark.measureType, mark.entries);
+  const best = bestEntry(mark, mark.entries);
   const latest = latestEntry(mark.entries);
-  const change = latestChange(mark.measureType, mark.entries);
+  const change = latestChange(mark, mark.entries);
 
   const deleteMark = async () => {
     setDeletingMark(true);
@@ -157,7 +158,7 @@ export function MarkDetailSheet({
         </SheetHeader>
 
         <div className="space-y-4 px-4 pb-8">
-          {/* Editor inline de la marca (F11): nombre + familia. NO toca tipo/unidad. */}
+          {/* Editor inline de la marca (F11): nombre, familia y unidad (#117). NO toca el tipo. */}
           {editingMark ? (
             <MarkEditForm
               mark={mark}
@@ -195,18 +196,12 @@ export function MarkDetailSheet({
                     : "bg-[color-mix(in_srgb,var(--fat)_16%,transparent)] text-[var(--fat)]"
                 }`}
               >
-                {change.better ? (
-                  mark.measureType === "time" ? (
-                    <TrendingDown className="size-3.5" aria-hidden />
-                  ) : (
-                    <TrendingUp className="size-3.5" aria-hidden />
-                  )
-                ) : mark.measureType === "time" ? (
+                {change.delta > 0 ? (
                   <TrendingUp className="size-3.5" aria-hidden />
                 ) : (
                   <TrendingDown className="size-3.5" aria-hidden />
                 )}
-                {change.better ? "mejora" : "baja"} vs. anterior
+                {change.better ? "mejora" : "empeora"} vs. anterior
               </span>
             ) : null}
           </div>
@@ -229,7 +224,7 @@ export function MarkDetailSheet({
               (F04): última (vigente, primaria) y récord; una línea si coinciden. */}
           {hasPercentCalculator(mark.measureType) ? (
             (() => {
-              const refs = doubleReference(mark.measureType, mark.entries);
+              const refs = doubleReference(mark, mark.entries);
               return refs ? (
                 <PercentCalculator refs={refs} unit={mark.unit} />
               ) : null;
@@ -435,9 +430,10 @@ function PercentCalculator({
   );
 }
 
-// Editor inline de la marca (F11): nombre + familia. El tipo/unidad NO se editan
-// (cambiarlos invalidaría las entradas — decisión firme). Nombre vacío → no guarda
-// (AC 2). La familia se canoniza contra las existentes al guardar (AC 6).
+// Editor inline de la marca (F11): nombre + familia + unidad. El tipo NO se edita
+// (cambiarlo invalidaría las entradas — decisión firme). La unidad es una etiqueta:
+// no convierte valores, pero decide si menos es mejor (min/km · DECISIONS #117).
+// Nombre vacío → no guarda (AC 2). La familia se canoniza contra las existentes al guardar (AC 6).
 function MarkEditForm({
   mark,
   families,
@@ -446,12 +442,18 @@ function MarkEditForm({
 }: {
   mark: MarkDTO;
   families: string[];
-  onSave: (patch: { name: string; family: string | null }) => Promise<void>;
+  onSave: (patch: {
+    name: string;
+    family: string | null;
+    unit?: string;
+  }) => Promise<void>;
   onCancel: () => void;
 }) {
   const nameId = useId();
   const [name, setName] = useState(mark.name);
   const [family, setFamily] = useState(mark.family ?? "");
+  const [unit, setUnit] = useState(mark.unit);
+  const isTime = mark.measureType === "time"; // mm:ss implícito: sin unidad editable
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -459,11 +461,16 @@ function MarkEditForm({
       toast.error("El nombre no puede estar vacío.");
       return;
     }
+    if (!isTime && !unit.trim()) {
+      toast.error("Indica la unidad de la marca.");
+      return;
+    }
     setBusy(true);
     try {
       await onSave({
         name: name.trim(),
         family: canonicalizeFamily(family, families),
+        ...(isTime ? {} : { unit: unit.trim() }),
       });
       toast.success("Marca actualizada.");
     } catch (err) {
@@ -487,6 +494,22 @@ function MarkEditForm({
           autoFocus
         />
       </label>
+      {!isTime ? (
+        <label className="block">
+          <span className="mb-1 block text-[12px] text-muted-foreground">
+            Unidad
+          </span>
+          <input
+            value={unit}
+            onChange={(e) => setUnit(e.target.value)}
+            maxLength={20}
+            placeholder="kg, reps, km, min/km…"
+            className="h-11 w-full rounded-lg border border-input bg-surface px-3 text-base outline-none focus-visible:border-ring"
+            aria-label="Unidad"
+          />
+          <DirectionHint kind={{ measureType: mark.measureType, unit }} />
+        </label>
+      ) : null}
       <div className="block">
         <span className="mb-1 block text-[12px] text-muted-foreground">
           Familia (opcional)

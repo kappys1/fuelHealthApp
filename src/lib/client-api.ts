@@ -407,7 +407,10 @@ export const api = {
       body: JSON.stringify(mark),
     }),
 
-  updateMark: (id: number, patch: { name?: string; family?: string | null }) =>
+  updateMark: (
+    id: number,
+    patch: { name?: string; family?: string | null; unit?: string },
+  ) =>
     req<{ ok: true }>(`/api/marks/${id}`, {
       method: "PATCH",
       body: JSON.stringify(patch),

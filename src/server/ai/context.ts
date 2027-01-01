@@ -290,7 +290,7 @@ export function marksContext(marks: readonly MarkDTO[]): string {
     if (m.entries.length === 0) continue;
     const asc = sortEntriesAsc(m.entries);
     const latest = latestEntry(asc);
-    const best = bestEntry(m.measureType, asc);
+    const best = bestEntry(m, asc);
     if (!latest || !best) continue;
     const recent = asc.slice(-5);
     const prog =
