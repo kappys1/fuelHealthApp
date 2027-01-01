@@ -1,7 +1,7 @@
 import { badRequest, ensureAuth, parseBody, serverError } from "@/lib/api";
 import { retry } from "@/lib/retry";
 import { markPatchZ } from "@/lib/schemas";
-import { deleteMark, updateMark } from "@/server/db/queries/marks";
+import { convertMarkToPace, deleteMark, updateMark } from "@/server/db/queries/marks";
 
 function parseId(param: string): number | null {
   const id = Number(param);
@@ -9,7 +9,7 @@ function parseId(param: string): number | null {
 }
 
 // F11 · Editar la marca (nombre, familia y/o unidad; optimista con revert en UI). NO
-// toca measureType. Molde del PATCH de /api/marks/entries/[id].
+// toca measureType salvo `toPace`, que convierte también los valores (#118). Molde del PATCH de /api/marks/entries/[id].
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -25,7 +25,10 @@ export async function PATCH(
   if ("error" in parsed) return parsed.error;
 
   try {
-    await retry(() => updateMark(id, parsed.data));
+    const { toPace, ...fields } = parsed.data;
+    if (Object.keys(fields).length > 0) await retry(() => updateMark(id, fields));
+    // Idempotente: una marca que ya es de tiempo no se vuelve a convertir.
+    if (toPace) await retry(() => convertMarkToPace(id));
     return Response.json({ ok: true });
   } catch (err) {
     return serverError(err);

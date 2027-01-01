@@ -1,5 +1,11 @@
-import { asc, eq } from "drizzle-orm";
-import type { MeasureType } from "@/lib/marks";
+import { and, asc, eq } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import {
+  DEFAULT_PACE_UNIT,
+  type MeasureType,
+  numbersToPaceSeconds,
+  paceDistance,
+} from "@/lib/marks";
 import { db, schema } from "@/server/db";
 
 /*
@@ -133,6 +139,42 @@ export async function updateMark(
   patch: { name?: string; family?: string | null; unit?: string },
 ): Promise<void> {
   await db.update(schema.performanceMarks).set(patch).where(eq(schema.performanceMarks.id, id));
+}
+
+/**
+ * Convierte en Ritmo una marca creada con otro tipo (#118): valores a segundos + tipo
+ * `time` en una única transacción (`db.batch`), para no dejar nunca la serie a medias.
+ * No-op si ya es de tiempo → un reintento no reconvierte.
+ */
+export async function convertMarkToPace(id: number): Promise<void> {
+  const [mark] = await db
+    .select()
+    .from(schema.performanceMarks)
+    .where(eq(schema.performanceMarks.id, id));
+  if (!mark) throw new Error("La marca no existe.");
+  if (mark.measureType === "time") return;
+
+  const entries = await db
+    .select()
+    .from(schema.markEntries)
+    .where(eq(schema.markEntries.markId, id));
+  const seconds = numbersToPaceSeconds(entries.map((e) => e.value));
+  const queries: BatchItem<"pg">[] = [
+    db
+      .update(schema.performanceMarks)
+      .set({
+        measureType: "time",
+        unit: paceDistance(mark.unit) ? mark.unit : DEFAULT_PACE_UNIT,
+      })
+      .where(eq(schema.performanceMarks.id, id)),
+    ...entries.map((e, i) =>
+      db
+        .update(schema.markEntries)
+        .set({ value: seconds[i] ?? e.value })
+        .where(and(eq(schema.markEntries.id, e.id), eq(schema.markEntries.markId, id))),
+    ),
+  ];
+  await db.batch(queries as [BatchItem<"pg">, ...BatchItem<"pg">[]]);
 }
 
 export async function deleteMarkEntry(id: number): Promise<void> {
