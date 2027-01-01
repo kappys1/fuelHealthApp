@@ -6,6 +6,11 @@ import {
   formatMarkValue,
   formatSeconds,
   higherIsBetter,
+  isPaceMark,
+  looksLikePace,
+  markTypeLabel,
+  maskTimeInput,
+  numbersToPaceSeconds,
   latestRecordPercentage,
   latestChange,
   latestEntry,
@@ -348,5 +353,57 @@ describe("canonicalizeFamily", () => {
   });
   it("sin familias existentes → texto tal cual", () => {
     expect(canonicalizeFamily("Snatch", [])).toBe("Snatch");
+  });
+});
+
+describe("ritmo (#118)", () => {
+  const pace = { measureType: "time", unit: "min/km" } as const;
+
+  it("es un tiempo por distancia: menos es mejor, se muestra como 4:55 /km", () => {
+    expect(isPaceMark(pace)).toBe(true);
+    expect(isPaceMark(time)).toBe(false);
+    expect(higherIsBetter(pace)).toBe(false);
+    expect(markTypeLabel(pace)).toBe("Ritmo");
+    expect(markTypeLabel(time)).toBe("Tiempo");
+    expect(formatMarkValue("time", 295, "min/km")).toBe("4:55 /km");
+    expect(formatMarkValue("time", 110, "min/500m")).toBe("1:50 /500m");
+  });
+
+  it.each([
+    ["4", "0:04"],
+    ["0:045", "0:45"],
+    ["0:455", "4:55"],
+    ["4:5", "0:45"], // borrar el último dígito
+    ["4,55", "4:55"],
+    ["2530", "25:30"],
+    ["25:300", "2:53:00"],
+    ["", ""],
+    ["0:0", ""],
+  ])("máscara %s → %s", (typed, shown) => {
+    expect(maskTimeInput(typed)).toBe(shown);
+  });
+
+  it("teclear sin «:» guarda lo que se ve", () => {
+    expect(parseMarkValue("time", "455")).toBe(295);
+    expect(parseMarkValue("time", "")).toBeNull();
+  });
+
+  it("convierte números a segundos con un solo criterio por serie", () => {
+    expect(numbersToPaceSeconds([5.1, 4.55, 5.05, 5])).toEqual([310, 295, 305, 300]);
+    expect(numbersToPaceSeconds([510, 455])).toEqual([310, 295]);
+    expect(numbersToPaceSeconds([5.1, 4.75])).toEqual([306, 285]); // min decimales
+    expect(numbersToPaceSeconds([295, 310])).toEqual([295, 310]); // ya en segundos
+  });
+
+  it("ofrece convertir solo lo que parece un ritmo de carrera", () => {
+    const mk = (name: string, family: string | null, value: number, kind = weight as
+      | typeof weight
+      | typeof distance
+      | typeof time) => ({ ...kind, name, family, entries: [e(1, value, "2026-12-01")] });
+    expect(looksLikePace(mk("5 km", "RAN", 4.55))).toBe(true);
+    expect(looksLikePace(mk("Ritmo 5k", null, 4.55, distance))).toBe(true);
+    expect(looksLikePace(mk("Sentadilla 1RM", "Squat", 110))).toBe(false);
+    expect(looksLikePace(mk("Carrera larga", "Run", 21, distance))).toBe(false);
+    expect(looksLikePace(mk("5k", "Run", 295, time))).toBe(false);
   });
 });

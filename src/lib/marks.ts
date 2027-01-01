@@ -49,6 +49,64 @@ export function higherIsBetter({ measureType, unit }: MarkKind): boolean {
   return measureType !== "time" && !LOWER_IS_BETTER_UNIT.test(unit.trim());
 }
 
+export const DEFAULT_PACE_UNIT = "min/km";
+const PACE_UNIT = new RegExp(
+  `^${TIME_UNIT}?\\s*(?:/|por)\\s*(\\d*\\s*${DISTANCE_UNIT})$`,
+  "i",
+);
+
+/** "km" en "min/km", "500m" en "min/500m"; null si la unidad no es un ritmo. */
+export function paceDistance(unit: string): string | null {
+  return PACE_UNIT.exec(unit.trim())?.[1]?.trim() ?? null;
+}
+
+/**
+ * Ritmo = marca de tiempo con unidad por distancia (#118): se guarda en segundos y
+ * se teclea como mm:ss, igual que cualquier tiempo. Sin enum nuevo → sin migración.
+ */
+export function isPaceMark({ measureType, unit }: MarkKind): boolean {
+  return measureType === "time" && paceDistance(unit) !== null;
+}
+
+/** Nombre del tipo para mostrar ("Ritmo" no es un measureType propio). */
+export function markTypeLabel(kind: MarkKind): string {
+  return isPaceMark(kind) ? "Ritmo" : MEASURE_TYPE_LABELS[kind.measureType];
+}
+
+/**
+ * Ritmos guardados como número → segundos (#118). Se lee lo que se quiso teclear:
+ * 4,55 → 4:55 y 455 → 4:55. Si algún valor no cabe como mm:ss (4,75), la serie
+ * entera estaba en minutos decimales (4,75 → 4:45). Mismo criterio para todas las
+ * entradas: mezclarlos falsearía la progresión. La UI enseña el resultado antes.
+ */
+export function numbersToPaceSeconds(values: readonly number[]): number[] {
+  const clock = values.map((v) => {
+    const digits = v < 60 ? Math.round(v * 100) : Math.round(v);
+    return { min: Math.floor(digits / 100), sec: digits % 100 };
+  });
+  if (clock.every((c) => c.sec < 60)) return clock.map((c) => c.min * 60 + c.sec);
+  return values.map((v) => Math.round(v < 60 ? v * 60 : v));
+}
+
+/** ¿Tiene pinta de ritmo de carrera guardado con otro tipo? → ofrecer convertirla. */
+export function looksLikePace(
+  mark: MarkKind & {
+    name: string;
+    family: string | null;
+    entries: readonly MarkEntryLike[];
+  },
+): boolean {
+  if (mark.measureType === "time" || mark.entries.length === 0) return false;
+  if (paceDistance(mark.unit)) return true;
+  const running = /\b(run|ran|running|runner|correr|carrera|ritmo|pace|\d+\s*km?)\b/i;
+  return (
+    running.test(`${mark.name} ${mark.family ?? ""}`) &&
+    numbersToPaceSeconds(mark.entries.map((e) => e.value)).every(
+      (s) => s >= 120 && s <= 900, // 2:00–15:00 por km
+    )
+  );
+}
+
 /** Porcentaje de la última entrada respecto al récord, sensible a la dirección. */
 export function latestRecordPercentage(
   kind: MarkKind,
@@ -224,6 +282,20 @@ export function doubleReference(
 // ── Tiempo: se guarda en segundos, se muestra/edita como mm:ss (o h:mm:ss) ──
 
 /**
+ * Pone los «:» solos mientras se teclea (455 → 4:55, 10530 → 1:05:30): el teclado
+ * numérico del iPhone no tiene «:» (#118). Rellena desde la derecha, como un crono.
+ */
+export function maskTimeInput(input: string): string {
+  const digits = input.replace(/\D/g, "").replace(/^0+/, "").slice(0, 6);
+  if (digits === "") return "";
+  const d = digits.padStart(3, "0");
+  const ss = d.slice(-2);
+  return d.length > 4
+    ? `${d.slice(0, -4)}:${d.slice(-4, -2)}:${ss}`
+    : `${d.slice(0, -2)}:${ss}`;
+}
+
+/**
  * Parsea "m:ss", "h:mm:ss" o un número suelto (segundos) a segundos. Devuelve null
  * si la cadena no es válida. Acepta coma o punto decimal en los segundos.
  */
@@ -268,7 +340,7 @@ export function parseMarkValue(
   measureType: MeasureType,
   input: string,
 ): number | null {
-  if (measureType === "time") return parseTimeToSeconds(input);
+  if (measureType === "time") return parseTimeToSeconds(maskTimeInput(input));
   const trimmed = input.trim();
   if (trimmed === "") return null; // Number("") === 0 colaría como valor
   const n = Number(trimmed.replace(",", "."));
@@ -283,12 +355,15 @@ export function markValueToInput(
   return measureType === "time" ? formatSeconds(value) : String(value);
 }
 
-/** Valor de una marca listo para mostrar: tiempo → mm:ss; resto → número + unidad. */
+/** Valor de una marca listo para mostrar: tiempo → mm:ss; ritmo → mm:ss /km; resto → número + unidad. */
 export function formatMarkValue(
   measureType: MeasureType,
   value: number,
   unit: string,
 ): string {
-  if (measureType === "time") return formatSeconds(value);
+  if (measureType === "time") {
+    const per = paceDistance(unit);
+    return per ? `${formatSeconds(value)} /${per}` : formatSeconds(value);
+  }
   return `${formatNumber(value)} ${unit}`.trim();
 }

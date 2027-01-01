@@ -245,6 +245,8 @@ export const markPatchZ = z.object({
   name: z.string().min(1).max(120).optional(),
   family: z.string().max(60).nullable().optional(),
   unit: z.string().trim().min(1).max(20).optional(),
+  // Convierte la marca en Ritmo y sus valores a segundos (#118).
+  toPace: z.literal(true).optional(),
 });
 
 // F30 · Perímetros. Una sesión = (fecha, fuente) + un valor en cm por punto; null =

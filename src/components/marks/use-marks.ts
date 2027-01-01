@@ -4,8 +4,24 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/client-api";
-import type { MeasureType } from "@/lib/marks";
+import {
+  DEFAULT_PACE_UNIT,
+  type MeasureType,
+  numbersToPaceSeconds,
+  paceDistance,
+} from "@/lib/marks";
 import type { MarkDTO, MarkEntryDTO } from "@/server/db/queries/marks";
+
+// Espejo optimista de convertMarkToPace (servidor): misma función pura.
+function asPace(m: MarkDTO): MarkDTO {
+  const seconds = numbersToPaceSeconds(m.entries.map((e) => e.value));
+  return {
+    ...m,
+    measureType: "time",
+    unit: paceDistance(m.unit) ? m.unit : DEFAULT_PACE_UNIT,
+    entries: m.entries.map((e, i) => ({ ...e, value: seconds[i] ?? e.value })),
+  };
+}
 
 /*
   Estado optimista de marcas (F03), compartido por el bloque de Plan·Entrenos y el
@@ -53,11 +69,21 @@ export function useMarks(initialMarks: MarkDTO[]) {
   // updateEntry. Un cambio de nombre reordena la lista (byName) → re-sort tras mutar.
   const updateMark = async (
     markId: number,
-    patch: { name?: string; family?: string | null; unit?: string },
+    patch: {
+      name?: string;
+      family?: string | null;
+      unit?: string;
+      toPace?: true;
+    },
   ) => {
     const snapshot = marks;
+    const { toPace, ...fields } = patch;
+    const apply = (m: MarkDTO) => {
+      const next = { ...m, ...fields };
+      return toPace ? asPace(next) : next;
+    };
     setMarks((prev) =>
-      prev.map((m) => (m.id === markId ? { ...m, ...patch } : m)).sort(byName),
+      prev.map((m) => (m.id === markId ? apply(m) : m)).sort(byName),
     );
     try {
       await api.updateMark(markId, patch);

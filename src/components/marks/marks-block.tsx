@@ -13,7 +13,7 @@ import {
   formatMarkValue,
   latestChange,
   latestEntry,
-  MEASURE_TYPE_LABELS,
+  markTypeLabel,
   uniqueFamilies,
 } from "@/lib/marks";
 import type { MarkDTO } from "@/server/db/queries/marks";
@@ -169,7 +169,7 @@ function MarkRow({ mark, onOpen }: { mark: MarkDTO; onOpen: () => void }) {
           {mark.name}
         </div>
         <div className="text-[12px] text-muted-foreground">
-          {MEASURE_TYPE_LABELS[mark.measureType]} ·{" "}
+          {markTypeLabel(mark)} ·{" "}
           {mark.entries.length}{" "}
           {mark.entries.length === 1 ? "registro" : "registros"}
         </div>

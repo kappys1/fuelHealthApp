@@ -8,7 +8,7 @@ import {
   latestRecordPercentage,
   latestEntry,
   marksByRecency,
-  MEASURE_TYPE_LABELS,
+  markTypeLabel,
   uniqueFamilies,
 } from "@/lib/marks";
 import type { MarkDTO } from "@/server/db/queries/marks";
@@ -98,7 +98,7 @@ export function MarksRail({
                 <div className="mt-1 text-[10.5px] text-muted-foreground">
                   {recordPct != null
                     ? `${Math.round(recordPct)}% del récord`
-                    : MEASURE_TYPE_LABELS[m.measureType]}
+                    : markTypeLabel(m)}
                 </div>
               </button>
             );

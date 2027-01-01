@@ -17,9 +17,11 @@ import {
 } from "@/components/ui/sheet";
 import {
   canonicalizeFamily,
+  DEFAULT_PACE_UNIT,
   DEFAULT_UNIT,
   MEASURE_TYPE_LABELS,
   MEASURE_TYPES,
+  markTypeLabel,
   type MeasureType,
   parseMarkValue,
   uniqueFamilies,
@@ -28,6 +30,11 @@ import type { MarkDTO } from "@/server/db/queries/marks";
 import { DirectionHint } from "./direction-hint";
 import { FamilyPicker } from "./family-picker";
 import { MarkValueInput } from "./mark-value-input";
+
+// «Ritmo» es una opción más para el usuario, pero por debajo es un tiempo con unidad
+// min/km (#118).
+type TypeOption = MeasureType | "pace";
+const TYPE_OPTIONS: readonly TypeOption[] = ["weight", "time", "pace", "reps", "distance"];
 
 /*
   Sheet de registro (F03 · 09 §6). Dos usos con el mismo componente:
@@ -65,9 +72,8 @@ export function MarkRegisterSheet({
 }) {
   const listId = useId();
   const [name, setName] = useState(presetMark?.name ?? "");
-  const [measureType, setMeasureType] = useState<MeasureType>(
-    presetMark?.measureType ?? "weight",
-  );
+  const [typeOption, setTypeOption] = useState<TypeOption>("weight");
+  const measureType: MeasureType = typeOption === "pace" ? "time" : typeOption;
   const [unit, setUnit] = useState(presetMark?.unit ?? DEFAULT_UNIT.weight);
   const [family, setFamily] = useState("");
   const [valueStr, setValueStr] = useState("");
@@ -91,12 +97,14 @@ export function MarkRegisterSheet({
   const effType = matched?.measureType ?? measureType;
   const effUnit = matched?.unit ?? unit;
 
-  const changeType = (t: MeasureType) => {
+  const changeType = (t: TypeOption) => {
     // Al cambiar de tipo, sugiere su unidad por defecto (si no la tocaste).
-    if (unit === "" || (MEASURE_TYPES as readonly string[]).some((k) => unit === DEFAULT_UNIT[k as MeasureType])) {
+    if (t === "pace" || t === "time") {
+      setUnit(t === "pace" ? DEFAULT_PACE_UNIT : DEFAULT_UNIT.time);
+    } else if (unit === "" || unit === DEFAULT_PACE_UNIT || (MEASURE_TYPES as readonly string[]).some((k) => unit === DEFAULT_UNIT[k as MeasureType])) {
       setUnit(DEFAULT_UNIT[t]);
     }
-    setMeasureType(t);
+    setTypeOption(t);
   };
 
   const submit = async () => {
@@ -177,7 +185,7 @@ export function MarkRegisterSheet({
             {matched && !presetMark ? (
               <p className="mt-1 text-[11.5px] text-muted-foreground">
                 Añadirás un registro a «{matched.name}» ·{" "}
-                {MEASURE_TYPE_LABELS[matched.measureType]}
+                {markTypeLabel(matched)}
                 {matched.measureType !== "time" ? ` (${matched.unit})` : ""}.
               </p>
             ) : null}
@@ -190,14 +198,14 @@ export function MarkRegisterSheet({
                 <span className="mb-1 block text-[12px] text-muted-foreground">
                   Tipo de medida
                 </span>
-                <Select value={measureType} onValueChange={(v) => changeType(v as MeasureType)}>
+                <Select value={typeOption} onValueChange={(v) => changeType(v as TypeOption)}>
                   <SelectTrigger className="h-11 w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {MEASURE_TYPES.map((t) => (
+                    {TYPE_OPTIONS.map((t) => (
                       <SelectItem key={t} value={t}>
-                        {t === "time" ? "Tiempo o ritmo" : MEASURE_TYPE_LABELS[t]}
+                        {t === "pace" ? "Ritmo (min/km)" : MEASURE_TYPE_LABELS[t]}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -208,10 +216,10 @@ export function MarkRegisterSheet({
                   Unidad{measureType === "time" ? " (tiempo = mm:ss)" : ""}
                 </span>
                 <input
-                  value={measureType === "time" ? "mm:ss" : unit}
+                  value={typeOption === "time" ? "mm:ss" : unit}
                   onChange={(e) => setUnit(e.target.value)}
                   disabled={measureType === "time"}
-                  placeholder="kg, reps, km, min/km…"
+                  placeholder="kg, reps, km…"
                   className="h-11 w-full rounded-lg border border-input bg-surface px-3 text-base outline-none focus-visible:border-ring disabled:opacity-70"
                   aria-label="Unidad"
                 />

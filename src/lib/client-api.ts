@@ -409,7 +409,12 @@ export const api = {
 
   updateMark: (
     id: number,
-    patch: { name?: string; family?: string | null; unit?: string },
+    patch: {
+      name?: string;
+      family?: string | null;
+      unit?: string;
+      toPace?: true;
+    },
   ) =>
     req<{ ok: true }>(`/api/marks/${id}`, {
       method: "PATCH",

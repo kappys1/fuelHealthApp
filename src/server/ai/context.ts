@@ -19,7 +19,7 @@ import {
   formatNumber,
   formatSeconds,
   latestEntry,
-  MEASURE_TYPE_LABELS,
+  markTypeLabel,
   sortEntriesAsc,
 } from "@/lib/marks";
 import { stripTrainingGroupMarkers, TRAINING_TIPO_LABELS } from "@/lib/training";
@@ -298,7 +298,7 @@ export function marksContext(marks: readonly MarkDTO[]): string {
         ? recent.map((e) => formatSeconds(e.value)).join("→")
         : `${recent.map((e) => formatNumber(e.value)).join("→")} ${m.unit}`;
     const parts = [
-      `${m.name} (${MEASURE_TYPE_LABELS[m.measureType]})`,
+      `${m.name} (${markTypeLabel(m)})`,
       `última ${formatMarkValue(m.measureType, latest.value, m.unit)} (${latest.recordedOn})`,
     ];
     if (best.id !== latest.id) {

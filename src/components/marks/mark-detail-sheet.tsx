@@ -30,12 +30,14 @@ import {
   hasPercentCalculator,
   latestChange,
   latestEntry,
+  looksLikePace,
   markValueToInput,
   parseMarkValue,
   percentOf,
   sortEntriesAsc,
 } from "@/lib/marks";
 import type { MarkDTO, MarkEntryDTO } from "@/server/db/queries/marks";
+import { ConvertToPace } from "./convert-to-pace";
 import { DirectionHint } from "./direction-hint";
 import { FamilyPicker } from "./family-picker";
 import { MarkValueInput } from "./mark-value-input";
@@ -72,7 +74,12 @@ export function MarkDetailSheet({
   ) => Promise<void>;
   onUpdateMark: (
     markId: number,
-    patch: { name: string; family: string | null; unit?: string },
+    patch: {
+      name?: string;
+      family?: string | null;
+      unit?: string;
+      toPace?: true;
+    },
   ) => Promise<void>;
   onDeleteEntry: (markId: number, entry: MarkEntryDTO) => void;
   onRestoreEntry: (markId: number, entry: MarkEntryDTO) => void;
@@ -176,6 +183,20 @@ export function MarkDetailSheet({
                 {mark.family}
               </span>
             </div>
+          ) : null}
+
+          {/* Ritmo creado con otro tipo (#118): se ofrece solo si lo parece; al editar,
+              siempre (salvo que ya sea tiempo). */}
+          {mark.entries.length > 0 &&
+          mark.measureType !== "time" &&
+          (editingMark || looksLikePace(mark)) ? (
+            <ConvertToPace
+              mark={mark}
+              onConvert={async () => {
+                await onUpdateMark(mark.id, { toPace: true });
+                setEditingMark(false);
+              }}
+            />
           ) : null}
 
           {/* Titular: última + indicador de cambio vs la vez anterior */}
@@ -503,7 +524,7 @@ function MarkEditForm({
             value={unit}
             onChange={(e) => setUnit(e.target.value)}
             maxLength={20}
-            placeholder="kg, reps, km, min/km…"
+            placeholder="kg, reps, km…"
             className="h-11 w-full rounded-lg border border-input bg-surface px-3 text-base outline-none focus-visible:border-ring"
             aria-label="Unidad"
           />
