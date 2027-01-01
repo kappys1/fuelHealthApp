@@ -73,7 +73,7 @@ export function MarksRail({
         <div className="flex gap-2 overflow-x-auto pb-1">
           {recent.map((m) => {
             const latest = latestEntry(m.entries);
-            const recordPct = latestRecordPercentage(m.measureType, m.entries);
+            const recordPct = latestRecordPercentage(m, m.entries);
             return (
               <button
                 key={m.id}

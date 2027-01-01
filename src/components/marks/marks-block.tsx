@@ -157,7 +157,7 @@ export function MarksBlock({
 
 function MarkRow({ mark, onOpen }: { mark: MarkDTO; onOpen: () => void }) {
   const latest = latestEntry(mark.entries);
-  const change = latestChange(mark.measureType, mark.entries);
+  const change = latestChange(mark, mark.entries);
   return (
     <button
       type="button"
@@ -179,9 +179,9 @@ function MarkRow({ mark, onOpen }: { mark: MarkDTO; onOpen: () => void }) {
           className={
             change.better ? "text-[var(--protein)]" : "text-[var(--fat)]"
           }
-          aria-label={change.better ? "mejora" : "baja"}
+          aria-label={change.better ? "mejora" : "empeora"}
         >
-          {change.better === (mark.measureType !== "time") ? (
+          {change.delta > 0 ? (
             <TrendingUp className="size-4" aria-hidden />
           ) : (
             <TrendingDown className="size-4" aria-hidden />

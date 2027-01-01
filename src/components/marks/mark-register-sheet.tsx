@@ -25,6 +25,7 @@ import {
   uniqueFamilies,
 } from "@/lib/marks";
 import type { MarkDTO } from "@/server/db/queries/marks";
+import { DirectionHint } from "./direction-hint";
 import { FamilyPicker } from "./family-picker";
 import { MarkValueInput } from "./mark-value-input";
 
@@ -196,7 +197,7 @@ export function MarkRegisterSheet({
                   <SelectContent>
                     {MEASURE_TYPES.map((t) => (
                       <SelectItem key={t} value={t}>
-                        {MEASURE_TYPE_LABELS[t]}
+                        {t === "time" ? "Tiempo o ritmo" : MEASURE_TYPE_LABELS[t]}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -210,10 +211,11 @@ export function MarkRegisterSheet({
                   value={measureType === "time" ? "mm:ss" : unit}
                   onChange={(e) => setUnit(e.target.value)}
                   disabled={measureType === "time"}
-                  placeholder="kg, reps, km…"
+                  placeholder="kg, reps, km, min/km…"
                   className="h-11 w-full rounded-lg border border-input bg-surface px-3 text-base outline-none focus-visible:border-ring disabled:opacity-70"
                   aria-label="Unidad"
                 />
+                <DirectionHint kind={{ measureType, unit }} />
               </label>
             </div>
           ) : null}

@@ -24,25 +24,42 @@ export const DEFAULT_UNIT: Record<MeasureType, string> = {
   distance: "km",
 };
 
+/** Lo que fija cómo se lee una marca: su tipo y su unidad (un MarkDTO ya lo cumple). */
+export interface MarkKind {
+  measureType: MeasureType;
+  unit: string;
+}
+
+// Tiempo suelto ("min", "s", "mm:ss") o ritmo = tiempo POR distancia ("min/km",
+// "/km", "min/100 m"). Las velocidades ("km/h", "m/s") y cadencias ("reps/min")
+// quedan fuera a propósito: ahí más es mejor.
+const TIME_UNIT = "(?:h|hh:mm:ss|h:mm:ss|mm:ss|m:ss|min|mins|minutos?|s|seg|segs|segundos?)";
+const DISTANCE_UNIT = "(?:km|k|m|mi|milla|kil[oó]metro|metros?)";
+const LOWER_IS_BETTER_UNIT = new RegExp(
+  `^(?:${TIME_UNIT}|${TIME_UNIT}?\\s*(?:/|por)\\s*\\d*\\s*${DISTANCE_UNIT})$`,
+  "i",
+);
+
 /**
- * Dirección de "mejor" según el tipo (F03 · Alcance): en peso/reps/distancia, MÁS
- * es mejor; en tiempo, MENOS es mejor.
+ * Dirección de "mejor" (F03 · Alcance): en peso/reps/distancia, MÁS es mejor; en
+ * tiempo, MENOS. Un ritmo guardado como número (4,55 min/km) no es de tipo tiempo
+ * pero también mejora al bajar: lo delata la unidad (DECISIONS #117).
  */
-export function higherIsBetter(measureType: MeasureType): boolean {
-  return measureType !== "time";
+export function higherIsBetter({ measureType, unit }: MarkKind): boolean {
+  return measureType !== "time" && !LOWER_IS_BETTER_UNIT.test(unit.trim());
 }
 
 /** Porcentaje de la última entrada respecto al récord, sensible a la dirección. */
 export function latestRecordPercentage(
-  measureType: MeasureType,
+  kind: MarkKind,
   entries: readonly MarkEntryLike[],
 ): number | null {
   const latest = latestEntry(entries);
-  const record = bestEntry(measureType, entries);
+  const record = bestEntry(kind, entries);
   if (!latest || !record) return null;
   if (latest.value === 0 && record.value === 0) return 100;
   if (latest.value <= 0 || record.value <= 0) return null;
-  const ratio = higherIsBetter(measureType)
+  const ratio = higherIsBetter(kind)
     ? latest.value / record.value
     : record.value / latest.value;
   return Math.min(100, Math.max(0, ratio * 100));
@@ -77,11 +94,11 @@ export function latestEntry<T extends MarkEntryLike>(
 
 /** La MEJOR entrada según el tipo (récord; se marca en la gráfica del detalle). */
 export function bestEntry<T extends MarkEntryLike>(
-  measureType: MeasureType,
+  kind: MarkKind,
   entries: readonly T[],
 ): T | null {
   if (entries.length === 0) return null;
-  const better = higherIsBetter(measureType);
+  const better = higherIsBetter(kind);
   // En empate nos quedamos con la más antigua (primer récord conseguido).
   return sortEntriesAsc(entries).reduce((best, e) =>
     better ? (e.value > best.value ? e : best) : e.value < best.value ? e : best,
@@ -126,7 +143,7 @@ export interface LatestChange {
  * marcado en la gráfica; aquí comparamos vs la vez anterior, no vs el récord.)
  */
 export function latestChange(
-  measureType: MeasureType,
+  kind: MarkKind,
   entries: readonly MarkEntryLike[],
 ): LatestChange | null {
   const asc = sortEntriesAsc(entries);
@@ -135,7 +152,7 @@ export function latestChange(
   if (!last || !prev) return null;
   const delta = last.value - prev.value;
   if (delta === 0) return null;
-  const better = higherIsBetter(measureType) ? delta > 0 : delta < 0;
+  const better = higherIsBetter(kind) ? delta > 0 : delta < 0;
   return { delta, better };
 }
 
@@ -195,11 +212,11 @@ export interface DoubleReference {
  * un récord antiguo). Puro y derivado en lectura. null si no hay entradas.
  */
 export function doubleReference(
-  measureType: MeasureType,
+  kind: MarkKind,
   entries: readonly MarkEntryLike[],
 ): DoubleReference | null {
   const last = latestEntry(entries);
-  const record = bestEntry(measureType, entries);
+  const record = bestEntry(kind, entries);
   if (!last || !record) return null;
   return { last: last.value, record: record.value, distinct: record.value !== last.value };
 }

@@ -24,12 +24,38 @@ const e = (id: number, value: number, recordedOn: string) => ({
   recordedOn,
 });
 
+const weight = { measureType: "weight", unit: "kg" } as const;
+const time = { measureType: "time", unit: "min" } as const;
+const reps = { measureType: "reps", unit: "reps" } as const;
+const distance = { measureType: "distance", unit: "km" } as const;
+
 describe("dirección de 'mejor' según el tipo", () => {
+  it.each(["min/km", "Min / Km", "/km", "mm:ss/km", "min por km", "min/100 m", "s/500m", "min", "seg"])(
+    "ritmo o tiempo por unidad (%s): menos es mejor aunque el tipo no sea tiempo",
+    (unit) => {
+      expect(higherIsBetter({ measureType: "distance", unit })).toBe(false);
+      expect(higherIsBetter({ measureType: "weight", unit })).toBe(false);
+    },
+  );
+  it.each(["kg", "km", "m", "km/h", "m/s", "reps/min", "kcal/min", "W", ""])(
+    "el resto de unidades (%s): más es mejor",
+    (unit) => {
+      expect(higherIsBetter({ measureType: "distance", unit })).toBe(true);
+    },
+  );
+  it("ritmo de 5k que baja de 5,1 a 4,55 min/km → mejora y es el récord", () => {
+    const pace = { measureType: "distance", unit: "min/km" } as const;
+    const entries = [e(1, 5.1, "2026-11-01"), e(2, 4.55, "2026-12-01")];
+    expect(latestChange(pace, entries)?.better).toBe(true);
+    expect(bestEntry(pace, entries)?.id).toBe(2);
+    expect(latestRecordPercentage(pace, entries)).toBe(100);
+  });
+
   it("peso/reps/distancia: más es mejor; tiempo: menos es mejor", () => {
-    expect(higherIsBetter("weight")).toBe(true);
-    expect(higherIsBetter("reps")).toBe(true);
-    expect(higherIsBetter("distance")).toBe(true);
-    expect(higherIsBetter("time")).toBe(false);
+    expect(higherIsBetter(weight)).toBe(true);
+    expect(higherIsBetter(reps)).toBe(true);
+    expect(higherIsBetter(distance)).toBe(true);
+    expect(higherIsBetter(time)).toBe(false);
   });
 });
 
@@ -58,7 +84,7 @@ describe("bestEntry", () => {
       e(2, 112, "2026-02-01"),
       e(3, 108, "2026-03-01"),
     ];
-    expect(bestEntry("weight", entries)?.value).toBe(112);
+    expect(bestEntry(weight, entries)?.value).toBe(112);
   });
   it("tiempo: el valor mínimo (más rápido)", () => {
     const entries = [
@@ -66,31 +92,31 @@ describe("bestEntry", () => {
       e(2, 225, "2026-02-01"),
       e(3, 240, "2026-03-01"),
     ];
-    expect(bestEntry("time", entries)?.value).toBe(225);
+    expect(bestEntry(time, entries)?.value).toBe(225);
   });
   it("empate: gana la más antigua (primer récord)", () => {
     const entries = [e(1, 110, "2026-01-01"), e(2, 110, "2026-03-01")];
-    expect(bestEntry("weight", entries)?.id).toBe(1);
+    expect(bestEntry(weight, entries)?.id).toBe(1);
   });
 });
 
 describe("latestChange (¿la última mejora respecto a la anterior?)", () => {
   it("peso subiendo → mejora", () => {
-    const c = latestChange("weight", [
+    const c = latestChange(weight, [
       e(1, 105, "2026-01-01"),
       e(2, 110, "2026-02-01"),
     ]);
     expect(c).toEqual({ delta: 5, better: true });
   });
   it("peso bajando → empeora", () => {
-    const c = latestChange("weight", [
+    const c = latestChange(weight, [
       e(1, 110, "2026-01-01"),
       e(2, 107, "2026-02-01"),
     ]);
     expect(c).toEqual({ delta: -3, better: false });
   });
   it("tiempo bajando → mejora (más rápido)", () => {
-    const c = latestChange("time", [
+    const c = latestChange(time, [
       e(1, 250, "2026-01-01"),
       e(2, 225, "2026-02-01"),
     ]);
@@ -99,7 +125,7 @@ describe("latestChange (¿la última mejora respecto a la anterior?)", () => {
   });
   it("compara la última con la INMEDIATAMENTE anterior, no con el récord", () => {
     // récord histórico = 112, pero la última (108) mejora respecto a la anterior (105).
-    const c = latestChange("weight", [
+    const c = latestChange(weight, [
       e(1, 100, "2026-01-01"),
       e(2, 112, "2026-02-01"),
       e(3, 105, "2026-03-01"),
@@ -108,9 +134,9 @@ describe("latestChange (¿la última mejora respecto a la anterior?)", () => {
     expect(c).toEqual({ delta: 3, better: true });
   });
   it("<2 entradas o sin cambio → null", () => {
-    expect(latestChange("weight", [e(1, 100, "2026-01-01")])).toBeNull();
+    expect(latestChange(weight, [e(1, 100, "2026-01-01")])).toBeNull();
     expect(
-      latestChange("weight", [
+      latestChange(weight, [
         e(1, 100, "2026-01-01"),
         e(2, 100, "2026-02-01"),
       ]),
@@ -178,7 +204,7 @@ describe("latestRecordPercentage", () => {
       e(1, 110, "2026-01-01"),
       e(2, 100, "2026-02-01"),
     ];
-    expect(latestRecordPercentage("weight", entries)).toBeCloseTo(90.91, 2);
+    expect(latestRecordPercentage(weight, entries)).toBeCloseTo(90.91, 2);
   });
 
   it("invierte a récord/última cuando un tiempo menor es mejor", () => {
@@ -186,11 +212,11 @@ describe("latestRecordPercentage", () => {
       e(1, 300, "2026-01-01"),
       e(2, 330, "2026-02-01"),
     ];
-    expect(latestRecordPercentage("time", entries)).toBeCloseTo(90.91, 2);
+    expect(latestRecordPercentage(time, entries)).toBeCloseTo(90.91, 2);
   });
 
   it("devuelve 100 cuando la última entrada es el récord", () => {
-    expect(latestRecordPercentage("reps", [e(1, 12, "2026-01-01")])).toBe(100);
+    expect(latestRecordPercentage(reps, [e(1, 12, "2026-01-01")])).toBe(100);
   });
 });
 
@@ -202,7 +228,7 @@ describe("doubleReference (calculadora doble última/récord, F04)", () => {
       e(2, 110, "2026-02-01"),
       e(3, 103, "2026-04-01"),
     ];
-    expect(doubleReference("weight", entries)).toEqual({
+    expect(doubleReference(weight, entries)).toEqual({
       last: 103,
       record: 110,
       distinct: true,
@@ -210,21 +236,21 @@ describe("doubleReference (calculadora doble última/récord, F04)", () => {
   });
   it("la última ES el récord → una sola línea (distinct false)", () => {
     const entries = [e(1, 100, "2026-01-01"), e(2, 112, "2026-02-01")];
-    expect(doubleReference("weight", entries)).toEqual({
+    expect(doubleReference(weight, entries)).toEqual({
       last: 112,
       record: 112,
       distinct: false,
     });
   });
   it("una sola entrada → una sola línea", () => {
-    expect(doubleReference("weight", [e(1, 103, "2026-01-01")])).toEqual({
+    expect(doubleReference(weight, [e(1, 103, "2026-01-01")])).toEqual({
       last: 103,
       record: 103,
       distinct: false,
     });
   });
   it("aplicando % a ambas: 85 % de 103 = 87,55 y de 110 = 93,5 (AC 1)", () => {
-    const ref = doubleReference("weight", [
+    const ref = doubleReference(weight, [
       e(1, 110, "2026-02-01"),
       e(2, 103, "2026-04-01"),
     ])!;
@@ -232,7 +258,7 @@ describe("doubleReference (calculadora doble última/récord, F04)", () => {
     expect(percentOf(ref.record, 85)).toBe(93.5);
   });
   it("sin entradas → null", () => {
-    expect(doubleReference("weight", [])).toBeNull();
+    expect(doubleReference(weight, [])).toBeNull();
   });
 });
 

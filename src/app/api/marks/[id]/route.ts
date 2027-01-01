@@ -8,8 +8,8 @@ function parseId(param: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-// F11 · Editar la marca (nombre y/o familia; optimista con revert en UI). NO toca
-// measureType/unit. Molde del PATCH de /api/marks/entries/[id].
+// F11 · Editar la marca (nombre, familia y/o unidad; optimista con revert en UI). NO
+// toca measureType. Molde del PATCH de /api/marks/entries/[id].
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },

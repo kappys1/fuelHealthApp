@@ -28,6 +28,7 @@ Safari iOS** → duplica "Snatch" / "snatch" / "Snatches".
 - Helper puro `canonicalizeFamily(input, existing)` en `src/lib/marks.ts`: si lo tecleado coincide *case-insensitive* con una familia existente, adopta su grafía (mata el split "Snatch"/"snatch"). **Es la lógica testeable de la feature.**
 
 ## NO-alcance
+- *(Matizado por DECISIONS #117, 2027-01-01: la **unidad** sí se edita; el tipo sigue sin editarse.)*
 - **No se edita el tipo de medida (`measureType`) ni la unidad.** Cambiar peso→tiempo
   invalidaría todas las entradas (valores guardados como kg vs segundos: 115 se leería
   "1:55"). Corregir el tipo se hace borrando y recreando (caso raro). Decisión firme.
